@@ -174,7 +174,7 @@ public static class RouteBinding
         return (isOptional, default);
     }
 
-    private static JsonSerializerOptions GetJsonOptions(HttpContext context)
+    internal static JsonSerializerOptions GetJsonOptions(HttpContext context)
     {
         var options = context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
 

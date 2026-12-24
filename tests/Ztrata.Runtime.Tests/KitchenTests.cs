@@ -39,6 +39,14 @@ public class KitchenTests(WebApplicationFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Users_Need_A_Name()
+    {
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/users", new CreateUser(""), Token)).StatusCode);
+    }
+
+    [Fact]
     public async Task Creating_A_User_Sends_A_Welcome_Email_In_The_Background()
     {
         var mailer = new FakeMailer();

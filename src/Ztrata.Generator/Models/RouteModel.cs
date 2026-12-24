@@ -36,6 +36,7 @@ internal enum ParameterParser
 /// <param name="Fallback">The C# expression to use when an optional value is missing.</param>
 /// <param name="Problem">Why the parameter can't be bound, if it can't.</param>
 /// <param name="Key">How to read the key of a database model. Null for any other type.</param>
+/// <param name="Validation">The rules to check the value against, if there are any.</param>
 internal sealed record ParameterModel(
     string Name,
     string BindingName,
@@ -47,7 +48,8 @@ internal sealed record ParameterModel(
     bool IsOptional,
     string Fallback,
     string? Problem,
-    ModelKey? Key);
+    ModelKey? Key,
+    ParameterValidation? Validation);
 
 /// <summary>The key of a <c>Ztrata.Data</c> model, which is what the URL holds in place of the model.</summary>
 /// <param name="ModelType">The model's type, without a nullable annotation.</param>

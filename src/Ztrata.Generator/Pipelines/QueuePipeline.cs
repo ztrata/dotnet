@@ -134,7 +134,7 @@ internal static class QueuePipeline
     }
 
     /// <summary>Looks in the type first, then in its base classes. Finding no method is not reported as a problem.</summary>
-    private static IMethodSymbol? FindMethod(INamedTypeSymbol type, string name, Compilation compilation, out string? problem)
+    internal static IMethodSymbol? FindMethod(INamedTypeSymbol type, string name, Compilation compilation, out string? problem)
     {
         problem = null;
         for (var current = type; current is not null; current = current.BaseType)

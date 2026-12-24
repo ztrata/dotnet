@@ -59,6 +59,10 @@ public sealed class ZtrataGenerator : IIncrementalGenerator
             if (canBootstrap && routes.Any())
             {
                 output.AddSource(RouteEmitter.FileName, RouteEmitter.Emit([.. routes]));
+                if (ValidatorEmitter.Emit(routes) is { } validators)
+                {
+                    output.AddSource(ValidatorEmitter.FileName, validators);
+                }
             }
         });
     }
