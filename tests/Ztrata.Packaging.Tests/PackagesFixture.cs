@@ -1,0 +1,109 @@
+using System.Diagnostics;
+using System.Reflection;
+
+namespace Ztrata.Packaging.Tests;
+
+/// <summary>Packs the projects once, and runs <c>dotnet</c> in a temporary folder that uses those packages.</summary>
+public sealed class PackagesFixture : IAsyncLifetime
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(3);
+
+    public string Folder { get; } = Directory.CreateTempSubdirectory("ztrata-").FullName;
+
+    /// <summary>The version of the packages under test.</summary>
+    public string Version { get; private set; } = "";
+
+    public async ValueTask InitializeAsync()
+    {
+        // Only the packed packages can provide Ztrata, even once the same version is on nuget.org.
+        await File.WriteAllTextAsync(Path.Combine(Folder, "NuGet.config"),
+            """
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="local" value="packages" />
+                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <packageSource key="local"><package pattern="Ztrata*" /></packageSource>
+                <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+
+        var packages = Path.Combine(Folder, "packages");
+        var solution = Path.Combine(GetMetadata("RepositoryRoot"), "Ztrata.slnx");
+        await RunAsync("dotnet", "pack", solution, "--no-build", "-c", GetMetadata("Configuration"), "-o", packages);
+
+        const string prefix = "Ztrata.Templates.";
+        var template = Assert.Single(Directory.GetFiles(packages, prefix + "*.nupkg"));
+        Version = Path.GetFileNameWithoutExtension(template)[prefix.Length..];
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        try
+        {
+            Directory.Delete(Folder, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Windows can hold on to a program's files for a moment after it exits. The folder is only temporary.
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Runs a program to completion and returns its output. Fails if the program does.</summary>
+    public async Task<string> RunAsync(string program, params string[] arguments)
+    {
+        using var process = Start(program, arguments);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(Timeout);
+
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+
+            var text = await output + await error;
+            Assert.True(process.ExitCode == 0, $"'{program} {string.Join(' ', arguments)}' failed:\n{text}");
+            return text;
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    public Process Start(string program, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program, arguments)
+        {
+            WorkingDirectory = Folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        // Keeps these packages out of the normal NuGet cache.
+        start.Environment["NUGET_PACKAGES"] = Path.Combine(Folder, "cache");
+
+        // Background build servers would keep the output streams open after the command has finished.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        start.Environment["UseSharedCompilation"] = "false";
+
+        // Set by "dotnet test", and could point the command at the wrong SDK.
+        start.Environment.Remove("MSBuildSDKsPath");
+        start.Environment.Remove("MSBuildExtensionsPath");
+
+        return Process.Start(start)!;
+    }
+
+    private static string GetMetadata(string key) => typeof(PackagesFixture).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(attribute => attribute.Key == key).Value!;
+}
