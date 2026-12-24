@@ -36,8 +36,8 @@ internal sealed partial class QueueWorker(InMemoryQueue queue, IServiceScopeFact
 
     public override void Dispose()
     {
-        _stopping.Dispose();
         base.Dispose();
+        _stopping.Cancel();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

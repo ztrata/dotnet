@@ -188,6 +188,19 @@ public sealed class QueueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Worker_Can_Be_Stopped_After_It_Is_Disposed()
+    {
+        var worker = Assert.Single(
+            _app.Services.GetServices<IHostedService>().OfType<BackgroundService>(),
+            service => service.GetType().Namespace == "Ztrata.Queues");
+
+        worker.Dispose();
+        await worker.StopAsync(Token);
+
+        Assert.True(worker.ExecuteTask!.IsCompletedSuccessfully);
+    }
+
+    [Fact]
     public async Task Dispatching_An_Unregistered_Job_Fails()
     {
         var services = new ServiceCollection();
