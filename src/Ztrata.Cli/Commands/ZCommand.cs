@@ -3,9 +3,9 @@ using System.CommandLine;
 namespace Ztrata.Cli.Commands;
 
 /// <summary>A command that reports a <see cref="CliException"/> as a short error message.</summary>
-internal abstract class ZtrataCommand : Command
+internal abstract class ZCommand : Command
 {
-    protected ZtrataCommand(string name, string description) : base(name, description) =>
+    protected ZCommand(string name, string description) : base(name, description) =>
         SetAction(async (result, cancellationToken) =>
         {
             try

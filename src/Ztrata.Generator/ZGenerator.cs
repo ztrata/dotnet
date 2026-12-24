@@ -6,7 +6,7 @@ using Ztrata.Generator.Pipelines;
 namespace Ztrata.Generator;
 
 [Generator(LanguageNames.CSharp)]
-public sealed class ZtrataGenerator : IIncrementalGenerator
+public sealed class ZGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -49,7 +49,7 @@ public sealed class ZtrataGenerator : IIncrementalGenerator
             var (((services, jobs), routes), canBootstrap) = input;
             if (canBootstrap)
             {
-                output.AddSource(ZtrataBootstrapperEmitter.FileName, ZtrataBootstrapperEmitter.Emit(services, jobs, routes.Any()));
+                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(services, jobs, routes.Any()));
             }
         });
 

@@ -10,7 +10,7 @@ public class RootCommandTests
     {
         var output = new StringWriter();
 
-        var exitCode = new ZtrataRootCommand()
+        var exitCode = new ZRootCommand()
             .Parse("--help")
             .Invoke(new InvocationConfiguration { Output = output });
 

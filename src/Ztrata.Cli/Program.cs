@@ -1,3 +1,3 @@
 using Ztrata.Cli.Commands;
 
-return new ZtrataRootCommand().Parse(args).Invoke();
+return new ZRootCommand().Parse(args).Invoke();

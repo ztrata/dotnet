@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace Ztrata.Cli.Commands;
 
-internal sealed class NewCommand : ZtrataCommand
+internal sealed class NewCommand : ZCommand
 {
     /// <summary>The exit code of <c>dotnet new</c> when the template isn't installed.</summary>
     private const int TemplateNotFound = 103;

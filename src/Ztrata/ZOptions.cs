@@ -1,0 +1,57 @@
+using System.ComponentModel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Ztrata;
+
+/// <summary>Turns on features of Ztrata. Packages add their own with extension methods, such as <c>UseInertia()</c>.</summary>
+public sealed class ZOptions
+{
+    private readonly List<Action<IApplicationBuilder>> _middleware = [];
+
+    internal ZOptions(IServiceCollection services) => Services = services;
+
+    /// <summary>Where a feature registers its services.</summary>
+    public IServiceCollection Services { get; }
+
+    /// <summary>Adds middleware that <c>UseZtrata()</c> puts in front of the app's routes.</summary>
+    public void AddMiddleware(Action<IApplicationBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        _middleware.Add(configure);
+    }
+
+    /// <summary>Adds the middleware once, even if several projects in the app call <c>UseZtrata()</c>.</summary>
+    internal void Apply(IApplicationBuilder app)
+    {
+        foreach (var configure in _middleware)
+        {
+            configure(app);
+        }
+
+        _middleware.Clear();
+    }
+}
+
+/// <summary>Used by the code Ztrata generates. Not meant to be called from your own code.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class Setup
+{
+    public static void Add(WebApplicationBuilder builder, Action<ZOptions>? configure)
+    {
+        if (configure is not null)
+        {
+            var options = new ZOptions(builder.Services);
+            configure(options);
+            builder.Services.AddSingleton(options);
+        }
+    }
+
+    public static void Use(WebApplication app)
+    {
+        foreach (var options in app.Services.GetServices<ZOptions>())
+        {
+            options.Apply(app);
+        }
+    }
+}

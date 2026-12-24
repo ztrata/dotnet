@@ -1,29 +1,30 @@
-using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Ztrata;
+using Ztrata.Inertia;
 
-namespace Ztrata.Inertia;
+// The same namespace as AddZtrata(), so that Program.cs doesn't need a using.
+namespace Microsoft.AspNetCore.Builder;
 
 public static class InertiaExtensions
 {
-    /// <summary>Registers what <see cref="Inertia"/> needs. Also call <see cref="UseZtrataInertia"/>.</summary>
-    public static IServiceCollection AddZtrataInertia(this IServiceCollection services, Action<InertiaOptions>? configure = null)
+    /// <summary>Lets routes respond with pages, using <see cref="Inertia.Render"/>.</summary>
+    public static ZOptions UseInertia(this ZOptions options, Action<InertiaOptions>? configure = null)
     {
-        services.AddDataProtection();
-        services.TryAddSingleton<Vite>();
-        services.TryAddSingleton<ErrorCookie>();
-        services.Configure(configure ?? (static _ => { }));
-        return services;
-    }
-
-    /// <summary>Handles Inertia's requests. Call it before <c>UseZtrata()</c>.</summary>
-    public static IApplicationBuilder UseZtrataInertia(this IApplicationBuilder app)
-    {
-        if (app.ApplicationServices.GetService<Vite>() is null)
+        var services = options.Services;
+        if (configure is not null)
         {
-            throw new InvalidOperationException("Call builder.Services.AddZtrataInertia() before app.UseZtrataInertia().");
+            services.Configure(configure);
         }
 
-        return app.UseMiddleware<InertiaMiddleware>();
+        if (services.All(static service => service.ServiceType != typeof(Vite)))
+        {
+            services.AddDataProtection();
+            services.TryAddSingleton<Vite>();
+            services.TryAddSingleton<ErrorCookie>();
+            options.AddMiddleware(static app => app.UseMiddleware<InertiaMiddleware>());
+        }
+
+        return options;
     }
 }

@@ -25,7 +25,7 @@ public sealed class InertiaResult : IResult
     {
         if (context.Features.Get<InertiaFeature>() is null)
         {
-            throw new InvalidOperationException("Call app.UseZtrataInertia() before app.UseZtrata() to show Inertia pages.");
+            throw new InvalidOperationException("Turn on Inertia to show pages, with builder.AddZtrata(options => options.UseInertia()).");
         }
 
         var services = context.RequestServices;

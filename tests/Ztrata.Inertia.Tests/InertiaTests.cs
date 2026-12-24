@@ -237,16 +237,49 @@ public sealed class InertiaTests : IAsyncLifetime
         Assert.DoesNotContain("/build/", html);
     }
 
+    [Fact]
+    public async Task Forgetting_To_Turn_On_Inertia_Is_Explained()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        builder.AddZtrata();
+        await using var app = builder.Build();
+        app.UseZtrata();
+        await app.StartAsync(Token);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.GetTestClient().GetAsync("/items", Token));
+
+        Assert.Contains("options.UseInertia()", error.Message);
+    }
+
+    [Fact]
+    public async Task Turning_On_Inertia_Twice_Combines_The_Options()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = _root });
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        builder.AddZtrata(options => options
+            .UseInertia(inertia => inertia.Version = "")
+            .UseInertia(inertia => inertia.Share(_ => new { Extra = 1 })));
+        await using var app = builder.Build();
+        app.UseZtrata();
+        await app.StartAsync(Token);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/items") { Headers = { { "X-Inertia", "true" } } };
+        var page = await ReadPageAsync(await app.GetTestClient().SendAsync(request, Token));
+
+        Assert.Equal(1, page.GetProperty("props").GetProperty("extra").GetInt32());
+    }
+
     private async Task<WebApplication> StartAsync(string environment, Action<InertiaOptions> configure)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment, WebRootPath = _root });
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
-        builder.Services.AddZtrataInertia(configure);
-        builder.AddZtrata();
+        builder.AddZtrata(options => options.UseInertia(configure));
 
         var app = builder.Build();
-        app.UseZtrataInertia();
         app.UseZtrata();
         await app.StartAsync(Token);
         return app;

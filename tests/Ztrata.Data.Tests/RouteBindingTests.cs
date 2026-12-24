@@ -22,7 +22,7 @@ public sealed class RouteBindingTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _connection.OpenAsync(Token);
-        _app = CreateApp(services => services.AddZtrataData<TestDb>(options => options.UseSqlite(_connection)));
+        _app = CreateApp(options => options.UseData<TestDb>(db => db.UseSqlite(_connection)));
         await using (var scope = _app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TestDb>();
@@ -91,20 +91,19 @@ public sealed class RouteBindingTests : IAsyncLifetime
     [Fact]
     public async Task Explains_When_No_Context_Has_The_Model()
     {
-        await using var app = CreateApp(services => services.AddDbContext<TestDb>(options => options.UseSqlite(_connection)));
+        await using var app = CreateApp(options => options.Services.AddDbContext<TestDb>(db => db.UseSqlite(_connection)));
         await app.StartAsync(Token);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.GetTestClient().GetAsync("/users/1", Token));
-        Assert.Contains("AddZtrataData", exception.Message);
+        Assert.Contains("options.UseData", exception.Message);
     }
 
-    private static WebApplication CreateApp(Action<IServiceCollection> configure)
+    private static WebApplication CreateApp(Action<ZOptions> configure)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.AddZtrata();
-        configure(builder.Services);
+        builder.AddZtrata(configure);
 
         var app = builder.Build();
         app.UseZtrata();

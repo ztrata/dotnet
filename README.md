@@ -170,7 +170,7 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 Register the context in `Program.cs`:
 
 ```csharp
-builder.Services.AddZtrataData<AppDb>(options => options.UseSqlite("Data Source=app.db"));
+builder.AddZtrata(options => options.UseData<AppDb>(db => db.UseSqlite("Data Source=app.db")));
 ```
 
 Models work with an ordinary `DbContext`, so migrations and LINQ queries are the same as ever:
@@ -226,18 +226,14 @@ EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straig
 
 ## Inertia Pages
 
-Add the `Ztrata.Inertia` package to build pages with Vue, React or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. Set it up in `Program.cs`:
+Add the `Ztrata.Inertia` package to build pages with Vue, React or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. Turn it on in `Program.cs`:
 
 ```csharp
-using Ztrata.Inertia;
-
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddZtrataInertia();
-builder.AddZtrata();
+builder.AddZtrata(options => options.UseInertia());
 
 var app = builder.Build();
-app.UseStaticFiles();
-app.UseZtrataInertia(); // Before UseZtrata
+app.UseStaticFiles(); // Serves the built frontend
 app.UseZtrata();
 app.Run();
 ```
@@ -246,6 +242,8 @@ A route then responds with a component and its props:
 
 ```csharp
 // Routes/Users/Index.cs → /users
+using Ztrata.Inertia;
+
 public static class UsersIndex
 {
     public static async Task<InertiaResult> Get(IUserRepository users) =>
@@ -302,18 +300,18 @@ createInertiaApp({
 Use the options for another entry file, or to write the HTML document yourself:
 
 ```csharp
-builder.Services.AddZtrataInertia(options =>
+builder.AddZtrata(options => options.UseInertia(inertia =>
 {
-    options.Vite.Entry = "Client/app.jsx";
-    options.Vite.ReactRefresh = true; // Only for React
-    options.Document = view => $"""
+    inertia.Vite.Entry = "Client/app.jsx";
+    inertia.Vite.ReactRefresh = true; // Only for React
+    inertia.Document = view => $"""
         <!DOCTYPE html>
         <html lang="en">
         <head><title>My App</title>{view.Head}</head>
         <body>{view.Body}</body>
         </html>
         """;
-});
+}));
 ```
 
 ### Forms
@@ -329,8 +327,8 @@ Request bodies must be JSON, so forms that upload files don't work yet.
 `Share` adds props to every page. Other props can wait until they are needed:
 
 ```csharp
-builder.Services.AddZtrataInertia(options =>
-    options.Share(context => new { UserName = context.User.Identity?.Name }));
+builder.AddZtrata(options => options.UseInertia(inertia =>
+    inertia.Share(context => new { UserName = context.User.Identity?.Name })));
 ```
 
 ```csharp

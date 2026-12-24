@@ -4,7 +4,7 @@ using Ztrata.Cli.Scaffolding;
 namespace Ztrata.Cli.Commands;
 
 /// <summary>A command that adds a source file to the nearest project.</summary>
-internal abstract class MakeCommand : ZtrataCommand
+internal abstract class MakeCommand : ZCommand
 {
     private readonly string _directory;
     private readonly Argument<string> _name;

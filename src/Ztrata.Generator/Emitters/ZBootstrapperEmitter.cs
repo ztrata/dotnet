@@ -4,9 +4,9 @@ using Ztrata.Generator.Models;
 namespace Ztrata.Generator.Emitters;
 
 /// <summary>Writes the <c>AddZtrata()</c> and <c>UseZtrata()</c> extension methods.</summary>
-internal static class ZtrataBootstrapperEmitter
+internal static class ZBootstrapperEmitter
 {
-    public const string FileName = "ZtrataBootstrapper.g.cs";
+    public const string FileName = "ZBootstrapper.g.cs";
 
     public static string Emit(IEnumerable<ServiceModel> services, IEnumerable<JobModel> jobs, bool hasRoutes)
     {
@@ -16,10 +16,13 @@ internal static class ZtrataBootstrapperEmitter
         source.Append("#pragma warning disable\n\n");
         source.Append("using Microsoft.Extensions.DependencyInjection;\n\n");
         source.Append("namespace Microsoft.AspNetCore.Builder\n{\n");
-        source.Append("    internal static class ZtrataBootstrapper\n    {\n");
+        source.Append("    internal static class ZBootstrapper\n    {\n");
 
         source.Append("        /// <summary>Registers every job, and every service marked with a Ztrata lifetime attribute.</summary>\n");
-        source.Append("        public static WebApplicationBuilder AddZtrata(this WebApplicationBuilder builder)\n        {\n");
+        source.Append("        /// <param name=\"configure\">Turns on more features, such as those of other Ztrata packages.</param>\n");
+        source.Append("        public static WebApplicationBuilder AddZtrata(\n");
+        source.Append("            this WebApplicationBuilder builder, global::System.Action<global::Ztrata.ZOptions> configure = null)\n        {\n");
+        source.Append("            global::Ztrata.Setup.Add(builder, configure);\n");
         foreach (var service in services.OrderBy(static service => service.Implementation, StringComparer.Ordinal))
         {
             AppendService(source, service);
@@ -45,11 +48,12 @@ internal static class ZtrataBootstrapperEmitter
 
         source.Append("            return builder;\n        }\n\n");
 
-        source.Append("        /// <summary>Maps every endpoint in the Routes folder.</summary>\n");
+        source.Append("        /// <summary>Adds the middleware of every feature, then maps every endpoint in the Routes folder.</summary>\n");
         source.Append("        public static WebApplication UseZtrata(this WebApplication app)\n        {\n");
+        source.Append("            global::Ztrata.Setup.Use(app);\n");
         if (hasRoutes)
         {
-            source.Append("            global::Ztrata.Generated.ZtrataRoutes.Map(app);\n");
+            source.Append("            global::Ztrata.Generated.Routes.Map(app);\n");
         }
 
         source.Append("            return app;\n        }\n");
