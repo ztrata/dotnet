@@ -55,9 +55,12 @@ public sealed class PackagesFixture : IAsyncLifetime
     }
 
     /// <summary>Runs a program to completion and returns its output. Fails if the program does.</summary>
-    public async Task<string> RunAsync(string program, params string[] arguments)
+    public Task<string> RunAsync(string program, params string[] arguments) => RunInAsync(Folder, program, arguments);
+
+    /// <summary>Does the same in another folder.</summary>
+    public async Task<string> RunInAsync(string folder, string program, params string[] arguments)
     {
-        using var process = Start(program, arguments);
+        using var process = StartIn(folder, program, arguments);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(Timeout);
 
@@ -80,17 +83,23 @@ public sealed class PackagesFixture : IAsyncLifetime
         }
     }
 
-    public Process Start(string program, params string[] arguments)
+    public Process Start(string program, params string[] arguments) => StartIn(Folder, program, arguments);
+
+    private Process StartIn(string folder, string program, string[] arguments)
     {
         var start = new ProcessStartInfo(program, arguments)
         {
-            WorkingDirectory = Folder,
+            WorkingDirectory = folder,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
 
         // Keeps these packages out of the normal NuGet cache.
         start.Environment["NUGET_PACKAGES"] = Path.Combine(Folder, "cache");
+
+        // Keeps the templates that the CLI installs out of the user's home folder.
+        start.Environment["DOTNET_CLI_HOME"] = Path.Combine(Folder, "home");
+        start.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
 
         // Background build servers would keep the output streams open after the command has finished.
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";

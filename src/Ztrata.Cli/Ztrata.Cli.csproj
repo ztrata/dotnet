@@ -2,6 +2,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <AssemblyName>ztrata</AssemblyName>
+    <RootNamespace>Ztrata.Cli</RootNamespace>
+    <PackageId>Ztrata.Cli</PackageId>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>ztrata</ToolCommandName>
     <Description>Command-line tool for Ztrata.</Description>
@@ -9,5 +12,9 @@
 
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Ztrata.Generator\Pipelines\RoutePath.cs" Link="Scaffolding\RoutePath.cs" />
   </ItemGroup>
 </Project>
