@@ -18,8 +18,8 @@ internal static class HandlerInspector
             $"{method.ContainingType.ToFullName()}.{method.Name}",
             isAwaitable,
             result is not null,
-            new([.. method.Parameters.Select(parameter => InspectParameter(parameter, acceptsBody))]),
-            new([.. GetMetadata(method).Where(attribute => IsUsable(attribute, compilation)).Select(ToExpression)]),
+            new([.. method.Parameters.Select(parameter => InspectParameter(parameter, acceptsBody, compilation))]),
+            new([.. GetMetadata(method).Where(attribute => attribute.IsUsable(compilation)).Select(static attribute => attribute.ToExpression())]),
             GetProblem(method, result, compilation));
     }
 
@@ -41,7 +41,7 @@ internal static class HandlerInspector
         }
 
         // Dropping an attribute could silently remove a rule such as [Authorize].
-        return GetMetadata(method).FirstOrDefault(attribute => !IsUsable(attribute, compilation)) is { } hidden
+        return GetMetadata(method).FirstOrDefault(attribute => !attribute.IsUsable(compilation)) is { } hidden
             ? $"its [{hidden.AttributeClass!.Name}] attribute is not accessible to generated code"
             : null;
     }
@@ -59,7 +59,7 @@ internal static class HandlerInspector
             : (false, type);
     }
 
-    private static ParameterModel InspectParameter(IParameterSymbol parameter, bool acceptsBody)
+    private static ParameterModel InspectParameter(IParameterSymbol parameter, bool acceptsBody, Compilation compilation)
     {
         var type = parameter.Type;
         var parsedType = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
@@ -74,6 +74,15 @@ internal static class HandlerInspector
             // Its key is what gets parsed.
             problem = null;
         }
+
+        var isBody = source is ParameterSource.Body or ParameterSource.ServiceOrBody;
+        var validation = ValidationInspector.Inspect(parameter, bindingName ?? parameter.Name, isBody, compilation, out var validationProblem);
+        if (validation is not null && key is null && !isBody && source is not (ParameterSource.RouteOrQuery or ParameterSource.Route or ParameterSource.Query))
+        {
+            validationProblem = "it has a validation rule, but its value does not come from the request";
+        }
+
+        problem ??= validationProblem;
 
         if (parameter.RefKind != RefKind.None)
         {
@@ -95,7 +104,8 @@ internal static class HandlerInspector
             parameter.IsOptional(),
             type.ToExpression(parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue : null),
             problem,
-            key);
+            key,
+            validation);
     }
 
     /// <summary>Finds the key type if the parameter inherits from <c>Ztrata.Data.Model&lt;TSelf, TKey&gt;</c>.</summary>
@@ -222,16 +232,4 @@ internal static class HandlerInspector
     private static IEnumerable<AttributeData> GetMetadata(IMethodSymbol method) =>
         method.ContainingType.GetAttributes().Concat(method.GetAttributes()).Where(static attribute =>
             attribute.AttributeClass is { TypeKind: not TypeKind.Error } type && !type.IsSystemType());
-
-    private static bool IsUsable(AttributeData attribute, Compilation compilation) =>
-        attribute.AttributeClass!.IsUsable(compilation)
-        && attribute.AttributeConstructor is { } constructor
-        && compilation.IsSymbolAccessibleWithin(constructor, compilation.Assembly);
-
-    private static string ToExpression(AttributeData attribute)
-    {
-        var arguments = string.Join(", ", attribute.ConstructorArguments.Select(SymbolExtensions.ToExpression));
-        var properties = string.Join(", ", attribute.NamedArguments.Select(static argument => $"{argument.Key} = {argument.Value.ToExpression()}"));
-        return $"new {attribute.AttributeClass!.ToFullName()}({arguments}){(properties.Length == 0 ? "" : $" {{ {properties} }}")}";
-    }
 }

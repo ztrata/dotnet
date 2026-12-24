@@ -67,6 +67,14 @@ internal static class RouteEmitter
             Line(3, $"{Binding}.EnsureSingleBody({Quote($"{handler.Verb} {route.Pattern}")}, {string.Join(", ", bodyCandidates)});");
         }
 
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (parameters[i].Validation is { } validation && validation.Rules.Any())
+            {
+                Line(3, $"var rules{i} = {ValidatorEmitter.ToArray(validation.Rules)};");
+            }
+        }
+
         Line(3, "var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(");
         Line(4, "app,");
         Line(4, $"{Quote(route.Pattern)},");
@@ -115,6 +123,21 @@ internal static class RouteEmitter
             Line(6, $"await {Binding}.RejectAsync(context, error);");
             Line(6, "return;");
             Line(5, "}");
+        }
+
+        var checkedValues = Enumerable.Range(0, parameters.Length)
+            .Where(i => parameters[i].Source is ParameterSource.Route or ParameterSource.Query && parameters[i].Validation is not null)
+            .ToArray();
+        if (checkedValues.Length > 0)
+        {
+            Line(5, $"var validation = new {ValidatorEmitter.Run}(context);");
+            foreach (var i in checkedValues)
+            {
+                var name = Quote(parameters[i].BindingName);
+                Line(5, $"validation.Check(p{i}, null, {name}, {name}, {parameters[i].Validation!.DisplayName}, rules{i});");
+            }
+
+            AppendReject(5, "validation", Line);
         }
 
         // Models come before the body too, so a missing one is a 404 whatever was sent.
@@ -218,7 +241,33 @@ internal static class RouteEmitter
             line(depth + 1, "return;");
             line(depth, "}");
             line(depth, $"{target} = body{index}.Value;");
+            if (parameter.Validation is { } validation)
+            {
+                line(depth, $"var validation{index} = new {ValidatorEmitter.Run}(context);");
+                if (validation.Rules.Any())
+                {
+                    line(depth, $"validation{index}.Check(body{index}.Value, null, \"\", {Quote(parameter.Name)}, {validation.DisplayName}, rules{index});");
+                }
+
+                if (validation.Validators.Any())
+                {
+                    line(depth, $"if (body{index}.Value is {{ }} value{index})");
+                    line(depth, "{");
+                    line(depth + 1, $"await {ValidatorEmitter.ClassName}.ValidateAsync(value{index}, validation{index}, \"\");");
+                    line(depth, "}");
+                }
+
+                AppendReject(depth, $"validation{index}", line);
+            }
         }
+    }
+
+    private static void AppendReject(int depth, string validation, Action<int, string> line)
+    {
+        line(depth, $"if (await {validation}.RejectAsync())");
+        line(depth, "{");
+        line(depth + 1, "return;");
+        line(depth, "}");
     }
 
     /// <summary>The key to look the parameter up with, if it is a model that comes from the route.</summary>

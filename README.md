@@ -9,6 +9,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **File-Based Routing (`Routes/`):** Drop a file into `Routes/` (such as `Routes/Users/[Id].cs`), define static HTTP verb handlers (`Get`, `Post`, `Delete`), and Ztrata maps your endpoints at compile time without manual `Map*` calls or attributes.
 - **Zero-Boilerplate Auto-DI:** Annotate services with lightweight markers like `[Scoped]`, `[Singleton]`, or `[Transient]`, and Ztrata wires up your dependency injection container automatically at compile time.
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
+- **Automatic Validation:** Put standard .NET validation attributes on a request body, and your handler only runs if it is valid.
 - **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (Vue, React, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
@@ -64,6 +65,48 @@ public class UserRepository : IUserRepository
     // ...
 }
 ```
+
+### Validation
+
+Add .NET's [validation attributes](https://learn.microsoft.com/dotnet/api/system.componentmodel.dataannotations) to a request body, or to a route or query parameter. They are checked before your handler runs:
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+
+public record CreateUser([Required, MaxLength(100)] string Name, [Required, EmailAddress] string Email);
+
+public static class UsersIndex
+{
+    public static IReadOnlyList<User> Get(IUserRepository users, [Range(1, 1000)] int page = 1) => users.Page(page);
+
+    public static User Post(CreateUser body, IUserRepository users) => users.Add(body.Name, body.Email);
+}
+```
+
+If anything is wrong, the response is a 400 that lists the errors by their place in the JSON, such as `email` or `items[0].count`. Nested objects, collections and dictionaries are checked too.
+
+A `string` that isn't in the JSON is null even if its type isn't nullable, so mark it with `[Required]`. That has no effect on numbers and other value types, which are never null. Make those nullable, as in `[Required] int? Age`.
+
+For a rule that needs a service, implement `IShouldValidate` and add a `ValidateAsync` method. Like a job, it takes the services it needs:
+
+```csharp
+using Ztrata.Validation;
+
+public record CreateUser([Required, EmailAddress] string Email) : IShouldValidate
+{
+    public async Task ValidateAsync(ValidationErrors errors, IUserRepository users, CancellationToken cancellationToken)
+    {
+        if (await users.EmailExistsAsync(Email, cancellationToken))
+        {
+            errors.Add(nameof(Email), "That email is already in use.");
+        }
+    }
+}
+```
+
+It is called once all the attributes have passed. `IValidatableObject` works as well, for rules that don't need to wait for anything.
+
+### Background Jobs
 
 Move slow work out of a request by putting it in a job. Its properties hold the data, and `HandleAsync` takes the services it needs:
 

@@ -69,12 +69,26 @@ internal static class SymbolExtensions
         };
     }
 
+    /// <summary>Whether generated code can create the attribute.</summary>
+    public static bool IsUsable(this AttributeData attribute, Compilation compilation) =>
+        attribute.AttributeClass!.IsUsable(compilation)
+        && attribute.AttributeConstructor is { } constructor
+        && compilation.IsSymbolAccessibleWithin(constructor, compilation.Assembly);
+
+    /// <summary>Writes a C# expression that creates the attribute.</summary>
+    public static string ToExpression(this AttributeData attribute)
+    {
+        var arguments = string.Join(", ", attribute.ConstructorArguments.Select(static argument => argument.ToExpression()));
+        var properties = string.Join(", ", attribute.NamedArguments.Select(static argument => $"{argument.Key} = {argument.Value.ToExpression()}"));
+        return $"new {attribute.AttributeClass!.ToFullName()}({arguments}){(properties.Length == 0 ? "" : $" {{ {properties} }}")}";
+    }
+
     /// <summary>Writes an attribute argument as a C# expression.</summary>
     public static string ToExpression(this TypedConstant constant) => constant switch
     {
         { IsNull: true } => $"default({constant.Type!.ToFullName()})",
         { Kind: TypedConstantKind.Array } =>
-            $"new {constant.Type!.ToFullName()} {{ {string.Join(", ", constant.Values.Select(ToExpression))} }}",
+            $"new {constant.Type!.ToFullName()} {{ {string.Join(", ", constant.Values.Select(static value => value.ToExpression()))} }}",
         { Kind: TypedConstantKind.Type } => $"typeof({((ITypeSymbol)constant.Value!).ToFullName()})",
         _ => constant.Type!.ToExpression(constant.Value),
     };

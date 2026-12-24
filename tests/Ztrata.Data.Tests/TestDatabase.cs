@@ -1,9 +1,11 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ztrata.Data.Tests;
 
 public class User : Model<User>, ISoftDeletes
 {
+    [MaxLength(100)]
     public required string Name { get; set; }
 
     public Address? Address { get; set; }

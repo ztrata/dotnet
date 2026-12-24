@@ -1,10 +1,11 @@
+using System.ComponentModel.DataAnnotations;
 using Ztrata.Kitchen.Jobs;
 using Ztrata.Kitchen.Services;
 using Ztrata.Queues;
 
 namespace Ztrata.Kitchen.Routes.Users;
 
-public record CreateUser(string Name);
+public record CreateUser([Required, MaxLength(100)] string Name);
 
 public static class UsersIndex
 {

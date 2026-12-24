@@ -143,7 +143,10 @@ internal static class RoutePipeline
                         ParsedType = key.Type,
                         Parser = key.Parser,
                         Constraint = key.Constraint,
-                        Problem = resolved.Problem ?? (key.Parser == ParameterParser.None ? "its key cannot be read from a URL" : null),
+                        Problem = resolved.Problem ?? (key.Parser == ParameterParser.None ? "its key cannot be read from a URL" : null)
+                            ?? (resolved.Validation?.Rules.Any() == true ? "validation rules cannot be used on a model that is loaded by its key" : null),
+                        // Rules on the model are for new data, not for what is already in the database.
+                        Validation = null,
                         Key = key with { Position = segments.TakeWhile(segment => !segment.Matches(resolved.BindingName)).Count() },
                     };
                 }
