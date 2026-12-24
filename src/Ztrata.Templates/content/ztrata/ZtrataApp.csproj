@@ -6,6 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Ztrata" Version="0.0.1" />
+    <PackageReference Include="Ztrata" Version="ZTRATA_VERSION" />
   </ItemGroup>
 </Project>

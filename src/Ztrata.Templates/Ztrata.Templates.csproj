@@ -8,11 +8,20 @@
     <ContentTargetFolders>content</ContentTargetFolders>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <EnableDefaultItems>false</EnableDefaultItems>
-    <!-- NU5128: template packages have no lib/ folder by design. -->
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" />
+    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\ztrata\ZtrataApp.csproj" />
   </ItemGroup>
+
+  <Target Name="AddTemplateProject" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <TemplateProject>$(IntermediateOutputPath)ZtrataApp.csproj</TemplateProject>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(TemplateProject)" Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/ztrata/ZtrataApp.csproj').Replace('ZTRATA_VERSION', '$(PackageVersion)'))" Overwrite="true" />
+    <ItemGroup>
+      <None Include="$(TemplateProject)" Pack="true" PackagePath="content/content/ztrata/ZtrataApp.csproj" />
+    </ItemGroup>
+  </Target>
 </Project>
