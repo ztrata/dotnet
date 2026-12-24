@@ -109,7 +109,7 @@ internal static class QueuePipeline
     private static string? GetRetryProblem(RetryModel retry) => retry switch
     {
         { Times: < 1 } => "it must retry at least once",
-        { DelaySeconds: < 0 or > 86400 } => "its delay must be between 0 and 86400 seconds (one day)",
+        { Delay: < 0 or > 86400 } => "its delay must be between 0 and 86400 seconds (one day)",
         _ => null,
     };
 

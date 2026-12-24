@@ -133,7 +133,7 @@ Jobs run one at a time, in order, each in its own service scope. The queue is ke
 A job that throws is logged. To run it again, add `[Retry]`:
 
 ```csharp
-[Retry(3, delaySeconds: 10)] // Waits 10, 20, then 40 seconds
+[Retry(3, delay: 10)] // Waits 10, 20, then 40 seconds
 public record SendWelcomeEmail(int UserId) : IShouldQueue
 ```
 

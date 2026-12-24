@@ -31,7 +31,7 @@ internal static class ZtrataBootstrapperEmitter
             source.Append($"static async (job, services, cancellationToken) => await job.HandleAsync({string.Join(", ", job.Arguments)})");
             if (job.Retry is { } retry)
             {
-                source.Append($", retries: {retry.Times}, delaySeconds: {retry.DelaySeconds}");
+                source.Append($", retries: {retry.Times}, delay: {retry.Delay}");
             }
 
             if (job.FailedArguments is { } arguments)
