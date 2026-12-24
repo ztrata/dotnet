@@ -84,9 +84,9 @@ internal static class Diagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor InvalidJobHandler = new(
+    public static readonly DiagnosticDescriptor InvalidJobMethod = new(
         "ZTR202",
-        "Job has no usable HandleAsync method",
+        "Job method is missing or cannot be used",
         "'{0}' cannot be run because {1}",
         "Ztrata.Queues",
         DiagnosticSeverity.Error,
@@ -94,8 +94,16 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor JobParameterCannotBeResolved = new(
         "ZTR203",
-        "HandleAsync parameter cannot be resolved",
+        "Job method parameter cannot be resolved",
         "Parameter '{0}' cannot be resolved because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidRetry = new(
+        "ZTR204",
+        "[Retry] is not valid",
+        "[Retry] on '{0}' is not valid because {1}",
         "Ztrata.Queues",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);

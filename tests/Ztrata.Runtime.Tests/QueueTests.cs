@@ -73,8 +73,84 @@ public sealed class QueueTests : IAsyncLifetime
         Assert.Equal("next", await _log.NextAsync(Token));
         var (level, message, exception) = Assert.Single(_logs.Entries);
         Assert.Equal(LogLevel.Error, level);
-        Assert.Equal($"Job {typeof(Fail)} failed.", message);
+        Assert.Equal($"Job {typeof(Fail)} failed on attempt 1 and will not be retried.", message);
         Assert.Equal("Broken job", exception!.Message);
+    }
+
+    [Fact]
+    public async Task Failed_Job_Is_Retried_With_A_Growing_Delay_And_A_New_Scope()
+    {
+        await new FailTwice().DispatchAsync(_queue, Token);
+
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            Assert.Equal($"attempt {attempt}, reused scope: False", await _log.NextAsync(Token));
+            Assert.Equal("scope disposed", await _log.NextAsync(Token));
+        }
+
+        Assert.Equal(
+            [
+                (LogLevel.Warning, $"Job {typeof(FailTwice)} failed on attempt 1 and will be retried in 00:00:01."),
+                (LogLevel.Warning, $"Job {typeof(FailTwice)} failed on attempt 2 and will be retried in 00:00:02."),
+            ],
+            _logs.Entries.Select(entry => (entry.Level, entry.Message)));
+    }
+
+    [Fact]
+    public async Task Job_Is_Given_Up_After_Its_Last_Retry()
+    {
+        await new FailAlways().DispatchAsync(_queue, Token);
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            Assert.Equal("attempt", await _log.NextAsync(Token));
+        }
+
+        await _app.StopAsync(Token);
+
+        // FailedAsync runs once, after the last attempt.
+        Assert.Equal(["failed: Broken job"], _log.TakeAll());
+        var last = _logs.Entries.Last();
+        Assert.Equal((LogLevel.Error, $"Job {typeof(FailAlways)} failed on attempt 3 and will not be retried."), (last.Level, last.Message));
+    }
+
+    [Fact]
+    public async Task FailedAsync_Has_Its_Own_Scope_And_May_Throw()
+    {
+        await new FailInFailedAsync().DispatchAsync(_queue, Token);
+        await new WriteEntry("next").DispatchAsync(_queue, Token);
+
+        Assert.Equal("scope disposed", await _log.NextAsync(Token));
+        Assert.Equal("reused scope: False", await _log.NextAsync(Token));
+        Assert.Equal("scope disposed", await _log.NextAsync(Token));
+        Assert.Equal("next", await _log.NextAsync(Token));
+
+        var last = _logs.Entries.Last();
+        Assert.Equal((LogLevel.Error, $"FailedAsync of job {typeof(FailInFailedAsync)} threw an exception."), (last.Level, last.Message));
+        Assert.Equal("Broken FailedAsync", last.Exception!.Message);
+    }
+
+    [Fact]
+    public async Task Waiting_For_A_Retry_Does_Not_Hold_Up_Other_Jobs()
+    {
+        await new FailWithLongDelay().DispatchAsync(_queue, Token);
+        await new WriteEntry("next").DispatchAsync(_queue, Token);
+
+        Assert.Equal("attempt", await _log.NextAsync(Token));
+        Assert.Equal("next", await _log.NextAsync(Token));
+    }
+
+    [Fact]
+    public async Task Stopping_Gives_A_Waiting_Job_One_Last_Attempt()
+    {
+        await new FailWithLongDelay().DispatchAsync(_queue, Token);
+        await new WriteEntry("next").DispatchAsync(_queue, Token);
+        Assert.Equal("attempt", await _log.NextAsync(Token));
+        Assert.Equal("next", await _log.NextAsync(Token));
+
+        await _app.StopAsync(Token);
+
+        Assert.Equal(["attempt"], _log.TakeAll());
+        Assert.Equal($"Job {typeof(FailWithLongDelay)} failed on attempt 2 and will not be retried.", _logs.Entries.Last().Message);
     }
 
     [Fact]

@@ -28,7 +28,19 @@ internal static class ZtrataBootstrapperEmitter
         foreach (var job in jobs.OrderBy(static job => job.Type, StringComparer.Ordinal))
         {
             source.Append($"            global::Ztrata.Queues.JobRegistration.AddJob<{job.Type}>(builder.Services, ");
-            source.Append($"static async (job, services, cancellationToken) => await job.HandleAsync({string.Join(", ", job.Arguments)}));\n");
+            source.Append($"static async (job, services, cancellationToken) => await job.HandleAsync({string.Join(", ", job.Arguments)})");
+            if (job.Retry is { } retry)
+            {
+                source.Append($", retries: {retry.Times}, delaySeconds: {retry.DelaySeconds}");
+            }
+
+            if (job.FailedArguments is { } arguments)
+            {
+                source.Append(", failed: static async (job, exception, services, cancellationToken) => ");
+                source.Append($"await job.FailedAsync({string.Join(", ", arguments)})");
+            }
+
+            source.Append(");\n");
         }
 
         source.Append("            return builder;\n        }\n\n");

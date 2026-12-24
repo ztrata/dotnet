@@ -3,6 +3,7 @@ using Ztrata.Queues;
 
 namespace Ztrata.Kitchen.Jobs;
 
+[Retry(3)]
 public record SendWelcomeEmail(int UserId) : IShouldQueue
 {
     public async Task HandleAsync(IUserRepository users, IMailer mailer, CancellationToken cancellationToken)

@@ -38,4 +38,5 @@ internal sealed class InMemoryQueue : IQueue
     public void Close() => _channel.Writer.TryComplete();
 }
 
-internal readonly record struct QueuedJob(IShouldQueue Job, JobHandler Handler);
+/// <param name="Attempt">Starts at 1, and goes up with each retry.</param>
+internal readonly record struct QueuedJob(IShouldQueue Job, JobHandler Handler, int Attempt = 1);

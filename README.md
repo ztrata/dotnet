@@ -84,6 +84,24 @@ Dispatch it from anywhere you can inject `IQueue`:
 await new SendWelcomeEmail(user.Id).DispatchAsync(queue);
 ```
 
-Jobs run one at a time, in order, each in its own service scope. A job that throws is logged and not retried. The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
+Jobs run one at a time, in order, each in its own service scope. The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
+
+A job that throws is logged. To run it again, add `[Retry]`:
+
+```csharp
+[Retry(3, delaySeconds: 10)] // Waits 10, 20, then 40 seconds
+public record SendWelcomeEmail(int UserId) : IShouldQueue
+```
+
+The delay is 5 seconds if you leave it out, and other jobs keep running in the meantime. If the app shuts down during the wait, the job gets one last attempt straight away. A job can fail after doing part of its work, so only retry jobs that are safe to run more than once.
+
+To react once a job has failed for good, give it a `FailedAsync` method. It can take the exception as well as services:
+
+```csharp
+public async Task FailedAsync(Exception exception, IAlerts alerts, CancellationToken cancellationToken) =>
+    await alerts.SendAsync($"No welcome email for user {UserId}: {exception.Message}", cancellationToken);
+```
+
+It is not called for jobs that are cancelled or lost because the app shut down.
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.
