@@ -25,12 +25,23 @@ public class Post : Model<Post, Guid>
     public required string Title { get; set; }
 
     public int UserId { get; set; }
+
+    public List<Tag> Tags { get; } = [];
+}
+
+public class Tag : Model<Tag>
+{
+    public required string Name { get; set; }
+
+    public List<Post> Posts { get; } = [];
 }
 
 /// <summary>Can exist without a user, unlike a post.</summary>
 public class Note : Model<Note>
 {
     public int? UserId { get; set; }
+
+    public int? ReviewerId { get; set; }
 }
 
 public class TestDb(DbContextOptions<TestDb> options) : DbContext(options)
@@ -44,6 +55,10 @@ public class TestDb(DbContextOptions<TestDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>().OwnsOne(user => user.Address);
+
+        // A second relationship between the same two types.
+        modelBuilder.Entity<User>().HasMany(user => user.Notes).WithOne().HasForeignKey(note => note.UserId);
+        modelBuilder.Entity<Note>().HasOne<User>().WithMany().HasForeignKey(note => note.ReviewerId);
 
         // Shows that an app can add filters of its own.
         modelBuilder.Entity<User>().HasQueryFilter("Visible", user => user.Name != "hidden");

@@ -118,19 +118,32 @@ internal static class RouteEmitter
         }
 
         // Models come before the body too, so a missing one is a 404 whatever was sent.
-        for (var i = 0; i < parameters.Length; i++)
+        // They are looked up in the order of the path, as each has to belong to the one before it.
+        var models = parameters
+            .Select(static (parameter, i) => (Key: GetModelKey(parameter)!, Index: i))
+            .Where(static model => model.Key is not null)
+            .OrderBy(static model => model.Key.Position)
+            .ToArray();
+        for (var order = 0; order < models.Length; order++)
         {
-            if (GetModelKey(parameters[i]) is { } key)
+            var (key, i) = models[order];
+            if (order == 0 || key.IsUnscoped)
             {
                 Line(5, $"var p{i} = await {ModelBinding}.FindAsync<{key.ModelType}, {key.Type}>(context, key{i});");
-                if (!key.IsOptional)
-                {
-                    Line(5, $"if (p{i} is null)");
-                    Line(5, "{");
-                    Line(6, $"await {ModelBinding}.RejectAsync(context, {Quote(parameters[i].BindingName)});");
-                    Line(6, "return;");
-                    Line(5, "}");
-                }
+            }
+            else
+            {
+                var parent = models[order - 1];
+                Line(5, $"var p{i} = await {ModelBinding}.FindAsync<{key.ModelType}, {key.Type}, {parent.Key.ModelType}>(context, key{i}, p{parent.Index});");
+            }
+
+            if (!key.IsOptional)
+            {
+                Line(5, $"if (p{i} is null)");
+                Line(5, "{");
+                Line(6, $"await {ModelBinding}.RejectAsync(context, {Quote(parameters[i].BindingName)});");
+                Line(6, "return;");
+                Line(5, "}");
             }
         }
 

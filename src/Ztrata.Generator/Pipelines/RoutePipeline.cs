@@ -144,6 +144,7 @@ internal static class RoutePipeline
                         Parser = key.Parser,
                         Constraint = key.Constraint,
                         Problem = resolved.Problem ?? (key.Parser == ParameterParser.None ? "its key cannot be read from a URL" : null),
+                        Key = key with { Position = segments.TakeWhile(segment => !segment.Matches(resolved.BindingName)).Count() },
                     };
                 }
                 else if (resolved.Source == ParameterSource.Service)

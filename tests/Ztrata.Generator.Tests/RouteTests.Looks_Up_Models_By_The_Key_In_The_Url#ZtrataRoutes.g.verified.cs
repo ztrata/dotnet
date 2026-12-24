@@ -11,6 +11,7 @@ namespace Ztrata.Generated
             Map0(app);
             Map1(app);
             Map2(app);
+            Map3(app);
         }
 
         // Routes/People/[Id].cs
@@ -46,38 +47,7 @@ namespace Ztrata.Generated
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,
                 "/users/{user:int}/posts/{post:guid}",
-                new[] { "GET" },
-                (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
-                {
-                    string error = null;
-                    var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "user");
-                    var key0 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "user", ref error);
-                    var raw1 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "post");
-                    var key1 = global::Ztrata.Routing.RouteBinding.Parse<global::System.Guid>(raw1, "post", ref error);
-                    if (error is not null)
-                    {
-                        await global::Ztrata.Routing.RouteBinding.RejectAsync(context, error);
-                        return;
-                    }
-                    var p0 = await global::Ztrata.Data.ModelBinding.FindAsync<global::App.User, int>(context, key0);
-                    if (p0 is null)
-                    {
-                        await global::Ztrata.Data.ModelBinding.RejectAsync(context, "user");
-                        return;
-                    }
-                    var p1 = await global::Ztrata.Data.ModelBinding.FindAsync<global::App.Post, global::System.Guid>(context, key1);
-                    await global::Ztrata.Routing.RouteBinding.WriteAsync(context, global::App.Routes.PostByUser.Get(p0, p1));
-                }));
-        }
-
-        // Routes/Users/[User]/Posts/[Post].cs
-        private static void Map2(global::Microsoft.AspNetCore.Builder.WebApplication app)
-        {
-            var isService2 = global::Ztrata.Routing.RouteBinding.IsService<global::App.Edit>(app.Services);
-            var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
-                app,
-                "/users/{user:int}/posts/{post:guid}",
-                new[] { "PUT" },
+                new[] { "DELETE" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
                     string error = null;
@@ -102,19 +72,85 @@ namespace Ztrata.Generated
                         await global::Ztrata.Data.ModelBinding.RejectAsync(context, "post");
                         return;
                     }
-                    global::App.Edit p2;
-                    if (isService2)
+                    global::App.Routes.PostByUser.Delete(p0, p1);
+                }));
+        }
+
+        // Routes/Users/[User]/Posts/[Post].cs
+        private static void Map2(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        {
+            var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
+                app,
+                "/users/{user:int}/posts/{post:guid}",
+                new[] { "GET" },
+                (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
+                {
+                    string error = null;
+                    var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "user");
+                    var key0 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "user", ref error);
+                    var raw1 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "post");
+                    var key1 = global::Ztrata.Routing.RouteBinding.Parse<global::System.Guid>(raw1, "post", ref error);
+                    if (error is not null)
                     {
-                        p2 = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::App.Edit>(context.RequestServices);
+                        await global::Ztrata.Routing.RouteBinding.RejectAsync(context, error);
+                        return;
+                    }
+                    var p0 = await global::Ztrata.Data.ModelBinding.FindAsync<global::App.User, int>(context, key0);
+                    if (p0 is null)
+                    {
+                        await global::Ztrata.Data.ModelBinding.RejectAsync(context, "user");
+                        return;
+                    }
+                    var p1 = await global::Ztrata.Data.ModelBinding.FindAsync<global::App.Post, global::System.Guid, global::App.User>(context, key1, p0);
+                    await global::Ztrata.Routing.RouteBinding.WriteAsync(context, global::App.Routes.PostByUser.Get(p0, p1));
+                }));
+        }
+
+        // Routes/Users/[User]/Posts/[Post].cs
+        private static void Map3(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        {
+            var isService1 = global::Ztrata.Routing.RouteBinding.IsService<global::App.Edit>(app.Services);
+            var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
+                app,
+                "/users/{user:int}/posts/{post:guid}",
+                new[] { "PUT" },
+                (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
+                {
+                    string error = null;
+                    var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "post");
+                    var key0 = global::Ztrata.Routing.RouteBinding.Parse<global::System.Guid>(raw0, "post", ref error);
+                    var raw2 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "user");
+                    var key2 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw2, "user", ref error);
+                    if (error is not null)
+                    {
+                        await global::Ztrata.Routing.RouteBinding.RejectAsync(context, error);
+                        return;
+                    }
+                    var p2 = await global::Ztrata.Data.ModelBinding.FindAsync<global::App.User, int>(context, key2);
+                    if (p2 is null)
+                    {
+                        await global::Ztrata.Data.ModelBinding.RejectAsync(context, "user");
+                        return;
+                    }
+                    var p0 = await global::Ztrata.Data.ModelBinding.FindAsync<global::App.Post, global::System.Guid, global::App.User>(context, key0, p2);
+                    if (p0 is null)
+                    {
+                        await global::Ztrata.Data.ModelBinding.RejectAsync(context, "post");
+                        return;
+                    }
+                    global::App.Edit p1;
+                    if (isService1)
+                    {
+                        p1 = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::App.Edit>(context.RequestServices);
                     }
                     else
                     {
-                        var body2 = await global::Ztrata.Routing.RouteBinding.ReadBodyAsync<global::App.Edit>(context, isOptional: false);
-                        if (!body2.Success)
+                        var body1 = await global::Ztrata.Routing.RouteBinding.ReadBodyAsync<global::App.Edit>(context, isOptional: false);
+                        if (!body1.Success)
                         {
                             return;
                         }
-                        p2 = body2.Value;
+                        p1 = body1.Value;
                     }
                     global::App.Routes.PostByUser.Put(p0, p1, p2);
                 }));

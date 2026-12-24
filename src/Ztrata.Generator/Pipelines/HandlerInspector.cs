@@ -114,7 +114,9 @@ internal static class HandlerInspector
                 // Without nullable annotations there is no telling, and a 404 is safer than an unexpected null.
                 var isOptional = parameter.HasExplicitDefaultValue || parameter.Type.NullableAnnotation == NullableAnnotation.Annotated;
                 var key = type.TypeArguments[1];
-                return new(parameter.Type.ToFullName(), key.ToFullName(), GetParser(key), GetConstraint(key), isOptional);
+                var isUnscoped = parameter.GetAttributes().Any(static attribute =>
+                    attribute.AttributeClass?.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Data.UnscopedAttribute");
+                return new(parameter.Type.ToFullName(), key.ToFullName(), GetParser(key), GetConstraint(key), isOptional, isUnscoped);
             }
         }
 

@@ -63,7 +63,8 @@ public class RouteTests
         public static class PostByUser
         {
             public static string Get(User user, Post? post) => "";
-            public static void Put(User user, Post post, Edit body) { }
+            public static void Put(Post post, Edit body, User user) { }
+            public static void Delete(User user, [Ztrata.Data.Unscoped] Post post) { }
         }
         """),
         ("Routes/People/[Id].cs",

@@ -52,7 +52,16 @@ internal sealed record ParameterModel(
 /// <summary>The key of a <c>Ztrata.Data</c> model, which is what the URL holds in place of the model.</summary>
 /// <param name="ModelType">The model's type, without a nullable annotation.</param>
 /// <param name="IsOptional">Whether the handler accepts null when there is no such model.</param>
-internal sealed record ModelKey(string ModelType, string Type, ParameterParser Parser, string? Constraint, bool IsOptional);
+/// <param name="IsUnscoped">Whether the model may belong to another one than the path says.</param>
+/// <param name="Position">Which segment of the path holds the key, once that is known.</param>
+internal sealed record ModelKey(
+    string ModelType,
+    string Type,
+    ParameterParser Parser,
+    string? Constraint,
+    bool IsOptional,
+    bool IsUnscoped,
+    int Position = -1);
 
 /// <summary>A verb method in a route class.</summary>
 /// <param name="Method">The fully qualified method to call.</param>

@@ -157,7 +157,15 @@ public static class UserByKey
 
 Declare it as `User?` to get null instead of a 404. If the file is named `[Id].cs`, use `[FromRoute(Name = "id")] User user`.
 
-Each model is looked up only by its own key. In `Routes/Users/[User]/Posts/[Post].cs`, check that the post belongs to the user yourself.
+When a path has several models, each must belong to the one before it. In `Routes/Users/[User]/Posts/[Post].cs`, another user's post is a 404. Ztrata uses the relationship in your `DbContext`, whether that is a foreign key on either model or many-to-many.
+
+If the two models aren't related, or are related in more than one way, the request fails with an error rather than skip the check. Mark the parameter with `[Unscoped]` to load it by its key alone, and do any checks yourself:
+
+```csharp
+public static Post Get(User user, [Unscoped] Post post) => post;
+```
+
+Only models are checked. With `Get(int userId, Post post)`, comparing `post.UserId` is up to you. This also doesn't decide who may see a model, so keep using `[Authorize]` and your own checks for that.
 
 ### Soft Deletes
 

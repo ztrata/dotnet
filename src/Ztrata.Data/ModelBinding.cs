@@ -11,13 +11,32 @@ public static class ModelBinding
 {
     public static Task<TModel?> FindAsync<TModel, TKey>(HttpContext context, TKey id)
         where TModel : Model<TModel, TKey>
+        where TKey : notnull =>
+        Model<TModel, TKey>.FindAsync(GetContext<TModel>(context), id, context.RequestAborted);
+
+    /// <summary>Finds a model that belongs to the one before it in the route. Without that one, there is nothing to find.</summary>
+    public static async Task<TModel?> FindAsync<TModel, TKey, TParent>(HttpContext context, TKey id, TParent? parent)
+        where TModel : Model<TModel, TKey>
         where TKey : notnull
+        where TParent : Model
+    {
+        var db = GetContext<TModel>(context);
+        var belongsAsync = ModelRelationship.Find<TParent, TModel>(db);
+
+        return parent is not null
+            && await Model<TModel, TKey>.FindAsync(db, id, context.RequestAborted) is { } model
+            && await belongsAsync(parent, model, context.RequestAborted)
+                ? model
+                : null;
+    }
+
+    private static DbContext GetContext<TModel>(HttpContext context)
     {
         foreach (var source in context.RequestServices.GetServices<IModelSource>())
         {
             if (source.Context.Model.FindEntityType(typeof(TModel)) is not null)
             {
-                return Model<TModel, TKey>.FindAsync(source.Context, id, context.RequestAborted);
+                return source.Context;
             }
         }
 
