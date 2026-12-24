@@ -1,7 +1,7 @@
 var builder = WebApplication.CreateBuilder(args);
+builder.AddZtrata();
 
 var app = builder.Build();
-
-app.MapGet("/", () => "Ztrata");
+app.UseZtrata();
 
 app.Run();

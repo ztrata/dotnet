@@ -1,5 +1,8 @@
 namespace Ztrata.DependencyInjection;
 
-/// <summary>Marks a class for registration with a scoped lifetime.</summary>
+/// <summary>
+/// Registers a class with one instance per request (scope).
+/// It can be resolved as itself or as any non-<c>System</c> interface it implements.
+/// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ScopedAttribute : Attribute;

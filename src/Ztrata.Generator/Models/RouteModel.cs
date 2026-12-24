@@ -1,3 +1,75 @@
 namespace Ztrata.Generator.Models;
 
-internal sealed record RouteModel;
+/// <summary>Where a handler parameter gets its value.</summary>
+internal enum ParameterSource
+{
+    /// <summary>The route if the file path has a segment with this name, otherwise the query string.</summary>
+    RouteOrQuery,
+    Route,
+    Query,
+    Body,
+    Service,
+
+    /// <summary>A service if one is registered when the app starts, otherwise the request body.</summary>
+    ServiceOrBody,
+    HttpContext,
+    HttpRequest,
+    HttpResponse,
+    User,
+    RequestAborted,
+}
+
+/// <summary>How a route or query value is turned into the parameter's type.</summary>
+internal enum ParameterParser
+{
+    None,
+    String,
+    Enum,
+    Parsable,
+}
+
+/// <param name="Name">The parameter's name in code.</param>
+/// <param name="BindingName">The name to look up in the route or query string. Empty if an attribute rules both out.</param>
+/// <param name="Type">The declared type.</param>
+/// <param name="ParsedType">The declared type without <c>Nullable&lt;T&gt;</c>.</param>
+/// <param name="Constraint">The route constraint for the type, if there is one.</param>
+/// <param name="Fallback">The C# expression to use when an optional value is missing.</param>
+/// <param name="Problem">Why the parameter can't be bound, if it can't.</param>
+internal sealed record ParameterModel(
+    string Name,
+    string BindingName,
+    string Type,
+    string ParsedType,
+    ParameterSource Source,
+    ParameterParser Parser,
+    string? Constraint,
+    bool IsOptional,
+    string Fallback,
+    string? Problem);
+
+/// <summary>A verb method in a route class.</summary>
+/// <param name="Method">The fully qualified method to call.</param>
+/// <param name="Attributes">C# expressions that create the attributes to add as endpoint metadata.</param>
+internal sealed record HandlerModel(
+    string Verb,
+    string Method,
+    bool IsAwaitable,
+    bool HasResult,
+    EquatableArray<ParameterModel> Parameters,
+    EquatableArray<string> Attributes,
+    string? Problem);
+
+/// <summary>A handler and its place in the source.</summary>
+internal sealed record LocatedHandler(HandlerModel Handler, LocationModel Location, EquatableArray<LocationModel> ParameterLocations);
+
+/// <summary>What was found in one file, before its URL is known.</summary>
+internal sealed record RouteFile(string FilePath, EquatableArray<LocatedHandler> Handlers, DiagnosticModel? Diagnostic);
+
+/// <summary>An endpoint to map.</summary>
+internal sealed record RouteModel(string File, string Pattern, HandlerModel Handler);
+
+/// <param name="MatchKey">Equal for two routes that would match the same requests.</param>
+internal sealed record LocatedRoute(RouteModel Route, string MatchKey, LocationModel Location);
+
+/// <summary>The endpoints in one file.</summary>
+internal sealed record ResolvedRouteFile(EquatableArray<LocatedRoute> Routes, EquatableArray<DiagnosticModel> Diagnostics);

@@ -1,0 +1,2 @@
+# Verify compares snapshots byte for byte.
+*.verified.* text eol=lf

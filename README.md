@@ -25,19 +25,42 @@ app.UseZtrata();
 app.Run();
 ```
 
-Define an endpoint by creating a file in `Routes/`:
+Define endpoints by creating files in `Routes/`. The file path decides the URL, and the class can have any name:
 
 ```csharp
-// Routes/Users/[Id].cs
+// Routes/Users/Index.cs → /users
 namespace MyApp.Routes.Users;
 
-public static class Route
+public static class UsersIndex
+{
+    public static async Task<IResult> Get(IUserRepository repo) =>
+        TypedResults.Ok(await repo.AllAsync());
+}
+```
+
+```csharp
+// Routes/Users/[Id].cs → /users/{id:int}
+namespace MyApp.Routes.Users;
+
+public static class UserById
 {
     public static async Task<IResult> Get(int id, IUserRepository repo)
     {
         var user = await repo.FindAsync(id);
         return user is not null ? TypedResults.Ok(user) : TypedResults.NotFound();
     }
+}
+```
+
+Register a service by marking its class. It can be injected as itself or as any interface it implements:
+
+```csharp
+using Ztrata.DependencyInjection;
+
+[Scoped]
+public class UserRepository : IUserRepository
+{
+    // ...
 }
 ```
 

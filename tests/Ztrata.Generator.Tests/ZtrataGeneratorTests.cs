@@ -6,7 +6,7 @@ namespace Ztrata.Generator.Tests;
 public class ZtrataGeneratorTests
 {
     [Fact]
-    public void Runs_without_errors_on_an_empty_compilation()
+    public void Runs_Without_Errors_On_An_Empty_Compilation()
     {
         var compilation = CSharpCompilation.Create("Tests");
 

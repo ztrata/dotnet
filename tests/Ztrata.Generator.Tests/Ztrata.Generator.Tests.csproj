@@ -14,6 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\src\Ztrata\Ztrata.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Generator\Ztrata.Generator.csproj" />
   </ItemGroup>
 </Project>

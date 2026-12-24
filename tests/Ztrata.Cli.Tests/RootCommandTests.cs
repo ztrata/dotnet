@@ -6,7 +6,7 @@ namespace Ztrata.Cli.Tests;
 public class RootCommandTests
 {
     [Fact]
-    public void Help_prints_the_description()
+    public void Help_Prints_The_Description()
     {
         var output = new StringWriter();
 

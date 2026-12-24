@@ -1,0 +1,13 @@
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+ZTR001 | Ztrata.DependencyInjection | Error | Service cannot be registered
+ZTR002 | Ztrata.DependencyInjection | Error | Service has more than one lifetime
+ZTR101 | Ztrata.Routing | Error | Route file has no route class
+ZTR102 | Ztrata.Routing | Error | Route file has more than one route class
+ZTR103 | Ztrata.Routing | Error | Route file path is not a valid URL
+ZTR104 | Ztrata.Routing | Error | Handler is missing a route parameter
+ZTR105 | Ztrata.Routing | Error | Handler parameter cannot be bound
+ZTR106 | Ztrata.Routing | Error | Method cannot handle requests
+ZTR107 | Ztrata.Routing | Error | Route is already handled
