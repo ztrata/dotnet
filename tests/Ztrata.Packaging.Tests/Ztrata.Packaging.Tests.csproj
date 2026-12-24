@@ -12,7 +12,7 @@
 
   <!-- Not used from code. This builds every target framework of what the tests pack. -->
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Ztrata\Ztrata.csproj;..\..\src\Ztrata.Abstractions\Ztrata.Abstractions.csproj;..\..\src\Ztrata.Cli\Ztrata.Cli.csproj;..\..\src\Ztrata.Templates\Ztrata.Templates.csproj"
+    <ProjectReference Include="..\..\src\Ztrata\Ztrata.csproj;..\..\src\Ztrata.Abstractions\Ztrata.Abstractions.csproj;..\..\src\Ztrata.Cli\Ztrata.Cli.csproj;..\..\src\Ztrata.Queues.Redis\Ztrata.Queues.Redis.csproj;..\..\src\Ztrata.Templates\Ztrata.Templates.csproj"
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="TargetFramework" />
