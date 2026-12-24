@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Ztrata Contributors",
+  "classifications": ["Web", "Ztrata"],
+  "identity": "Ztrata.Templates.App",
+  "name": "Ztrata App",
+  "shortName": "ztrata",
+  "sourceName": "ZtrataApp",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" }
+}

@@ -1,0 +1,89 @@
+# ==========================================
+# .NET & C# Build Artifacts
+# ==========================================
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Ll]og/
+[Ll]ogs/
+
+# NuGet & Package Restore
+*.nupkg
+*.snupkg
+*.nuspec
+.nuget/
+packages/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test Results & Code Coverage
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+coverage*.info
+coverage*.json
+
+# Verify.SourceGenerators (Snapshot Testing)
+# Keep *.verified.* tracked in Git, ignore *.received.* diffs
+*.received.*
+
+# ==========================================
+# Ztrata Generated Files
+# ==========================================
+# Optional: if Ztrata.Generator emits TypeScript route helpers into the frontend
+**/ztrata.routes.g.ts
+**/ztrata.d.ts
+.ztrata/
+
+# ==========================================
+# Frontend / Vite / Inertia (ClientApp, SPA, etc.)
+# ==========================================
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+bun.lockb
+
+# Compiled Vite assets inside ASP.NET Core wwwroot
+wwwroot/build/
+wwwroot/hot
+
+# ==========================================
+# IDEs & Editors (Rider, VS, VS Code)
+# ==========================================
+.vs/
+.idea/
+*.sln.iml
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# ==========================================
+# Environment & OS Files
+# ==========================================
+.env
+.env.*
+!.env.example
+appsettings.Development.local.json
+.DS_Store
+Thumbs.db

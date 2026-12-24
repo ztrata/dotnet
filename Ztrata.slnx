@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/build/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Ztrata.Abstractions/Ztrata.Abstractions.csproj" />
+    <Project Path="src/Ztrata.Cli/Ztrata.Cli.csproj" />
+    <Project Path="src/Ztrata.Generator/Ztrata.Generator.csproj" />
+    <Project Path="src/Ztrata.Queues.Redis/Ztrata.Queues.Redis.csproj" />
+    <Project Path="src/Ztrata.Templates/Ztrata.Templates.csproj" />
+    <Project Path="src/Ztrata/Ztrata.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ztrata.Cli.Tests/Ztrata.Cli.Tests.csproj" />
+    <Project Path="tests/Ztrata.Generator.Tests/Ztrata.Generator.Tests.csproj" />
+    <Project Path="tests/Ztrata.Runtime.Tests/Ztrata.Runtime.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Ztrata.Kitchen/Ztrata.Kitchen.csproj" />
+  </Folder>
+</Solution>
