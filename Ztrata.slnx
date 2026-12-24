@@ -8,7 +8,6 @@
     <Project Path="src/Ztrata.Abstractions/Ztrata.Abstractions.csproj" />
     <Project Path="src/Ztrata.Cli/Ztrata.Cli.csproj" />
     <Project Path="src/Ztrata.Generator/Ztrata.Generator.csproj" />
-    <Project Path="src/Ztrata.Queues.Redis/Ztrata.Queues.Redis.csproj" />
     <Project Path="src/Ztrata.Templates/Ztrata.Templates.csproj" />
     <Project Path="src/Ztrata/Ztrata.csproj" />
   </Folder>
