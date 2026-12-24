@@ -75,4 +75,36 @@ internal static class Diagnostics
         "Ztrata.Routing",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor JobCannotBeQueued = new(
+        "ZTR201",
+        "Job cannot be queued",
+        "'{0}' cannot be queued because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidJobMethod = new(
+        "ZTR202",
+        "Job method is missing or cannot be used",
+        "'{0}' cannot be run because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor JobParameterCannotBeResolved = new(
+        "ZTR203",
+        "Job method parameter cannot be resolved",
+        "Parameter '{0}' cannot be resolved because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidRetry = new(
+        "ZTR204",
+        "[Retry] is not valid",
+        "[Retry] on '{0}' is not valid because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 }

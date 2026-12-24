@@ -8,9 +8,6 @@ internal static class HandlerInspector
 {
     public const string CannotParse = "its type cannot be read from a URL";
 
-    private static readonly SymbolDisplayFormat MetadataFormat = new(
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
-
     public static HandlerModel Inspect(IMethodSymbol method, Compilation compilation)
     {
         var acceptsBody = method.Name is "Post" or "Put" or "Patch";
@@ -57,7 +54,7 @@ internal static class HandlerInspector
             return (false, null);
         }
 
-        return type.ToDisplayString(MetadataFormat) is "System.Threading.Tasks.Task" or "System.Threading.Tasks.ValueTask"
+        return type.IsTask()
             ? (true, ((INamedTypeSymbol)type).TypeArguments.FirstOrDefault())
             : (false, type);
     }
@@ -88,10 +85,7 @@ internal static class HandlerInspector
             source,
             parser,
             GetConstraint(parsedType),
-            // Reference types in code without nullable annotations count as optional, as they do in ASP.NET Core.
-            parameter.HasExplicitDefaultValue
-                || !SymbolEqualityComparer.Default.Equals(type, parsedType)
-                || (type.IsReferenceType && type.NullableAnnotation != NullableAnnotation.NotAnnotated),
+            parameter.IsOptional(),
             type.ToExpression(parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue : null),
             problem);
     }
@@ -104,7 +98,7 @@ internal static class HandlerInspector
         foreach (var attribute in parameter.GetAttributes())
         {
             var name = attribute.NamedArguments.FirstOrDefault(static argument => argument.Key == "Name").Value.Value as string;
-            switch (attribute.AttributeClass?.ToDisplayString(MetadataFormat))
+            switch (attribute.AttributeClass?.ToDisplayString(SymbolExtensions.MetadataFormat))
             {
                 case "Microsoft.AspNetCore.Mvc.FromRouteAttribute":
                     return (ParameterSource.Route, name, parser == ParameterParser.None ? CannotParse : null);
@@ -122,7 +116,7 @@ internal static class HandlerInspector
             }
         }
 
-        switch (parameter.Type.ToDisplayString(MetadataFormat))
+        switch (parameter.Type.ToDisplayString(SymbolExtensions.MetadataFormat))
         {
             case "Microsoft.AspNetCore.Http.HttpContext":
                 return (ParameterSource.HttpContext, null, null);
@@ -188,7 +182,7 @@ internal static class HandlerInspector
         SpecialType.System_Double => "double",
         SpecialType.System_Decimal => "decimal",
         SpecialType.System_DateTime => "datetime",
-        _ => type.ToDisplayString(MetadataFormat) == "System.Guid" ? "guid" : null,
+        _ => type.ToDisplayString(SymbolExtensions.MetadataFormat) == "System.Guid" ? "guid" : null,
     };
 
     /// <summary>Attributes on the class come first, so those on the method take precedence.</summary>

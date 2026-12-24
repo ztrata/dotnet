@@ -11,3 +11,7 @@ ZTR104 | Ztrata.Routing | Error | Handler is missing a route parameter
 ZTR105 | Ztrata.Routing | Error | Handler parameter cannot be bound
 ZTR106 | Ztrata.Routing | Error | Method cannot handle requests
 ZTR107 | Ztrata.Routing | Error | Route is already handled
+ZTR201 | Ztrata.Queues | Error | Job cannot be queued
+ZTR202 | Ztrata.Queues | Error | Job method is missing or cannot be used
+ZTR203 | Ztrata.Queues | Error | Job method parameter cannot be resolved
+ZTR204 | Ztrata.Queues | Error | [Retry] is not valid
