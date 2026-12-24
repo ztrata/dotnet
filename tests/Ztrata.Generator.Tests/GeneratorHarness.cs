@@ -19,6 +19,7 @@ internal static class GeneratorHarness
         using Microsoft.AspNetCore.Http;
         using Microsoft.AspNetCore.Mvc;
         using Ztrata.DependencyInjection;
+        using Ztrata.Queues;
 
         """;
 

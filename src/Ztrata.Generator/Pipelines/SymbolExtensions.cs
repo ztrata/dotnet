@@ -6,7 +6,24 @@ namespace Ztrata.Generator.Pipelines;
 
 internal static class SymbolExtensions
 {
+    /// <summary>Leaves out type arguments and nullable annotations.</summary>
+    public static readonly SymbolDisplayFormat MetadataFormat = new(
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
+
     public static string ToFullName(this ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    /// <summary>Whether the type is a <c>Task</c> or <c>ValueTask</c>, with or without a result.</summary>
+    public static bool IsTask(this ITypeSymbol type) =>
+        type.ToDisplayString(MetadataFormat) is "System.Threading.Tasks.Task" or "System.Threading.Tasks.ValueTask";
+
+    /// <summary>
+    /// Whether the parameter has a default value or accepts null.
+    /// Reference types in code without nullable annotations count as optional, as they do in ASP.NET Core.
+    /// </summary>
+    public static bool IsOptional(this IParameterSymbol parameter) =>
+        parameter.HasExplicitDefaultValue
+        || parameter.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+        || (parameter.Type.IsReferenceType && parameter.Type.NullableAnnotation != NullableAnnotation.NotAnnotated);
 
     /// <summary>Whether generated code in the same project can refer to the type.</summary>
     public static bool IsUsable(this INamedTypeSymbol type, Compilation compilation)

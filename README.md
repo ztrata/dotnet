@@ -8,7 +8,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 
 - **File-Based Routing (`Routes/`):** Drop a file into `Routes/` (such as `Routes/Users/[Id].cs`), define static HTTP verb handlers (`Get`, `Post`, `Delete`), and Ztrata maps your endpoints at compile time without manual `Map*` calls or attributes.
 - **Zero-Boilerplate Auto-DI:** Annotate services with lightweight markers like `[Scoped]`, `[Singleton]`, or `[Transient]`, and Ztrata wires up your dependency injection container automatically at compile time.
-- **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class to get strongly-typed `.DispatchAsync()` extensions and an integrated background worker out of the box.
+- **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (Vue, React, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
@@ -63,5 +63,27 @@ public class UserRepository : IUserRepository
     // ...
 }
 ```
+
+Move slow work out of a request by putting it in a job. Its properties hold the data, and `HandleAsync` takes the services it needs:
+
+```csharp
+using Ztrata.Queues;
+
+public record SendWelcomeEmail(int UserId) : IShouldQueue
+{
+    public async Task HandleAsync(IUserRepository users, IMailer mailer, CancellationToken cancellationToken)
+    {
+        // ...
+    }
+}
+```
+
+Dispatch it from anywhere you can inject `IQueue`:
+
+```csharp
+await new SendWelcomeEmail(user.Id).DispatchAsync(queue);
+```
+
+Jobs run one at a time, in order, each in its own service scope. A job that throws is logged and not retried. The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.

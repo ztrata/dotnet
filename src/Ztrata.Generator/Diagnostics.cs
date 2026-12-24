@@ -75,4 +75,28 @@ internal static class Diagnostics
         "Ztrata.Routing",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor JobCannotBeQueued = new(
+        "ZTR201",
+        "Job cannot be queued",
+        "'{0}' cannot be queued because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidJobHandler = new(
+        "ZTR202",
+        "Job has no usable HandleAsync method",
+        "'{0}' cannot be run because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor JobParameterCannotBeResolved = new(
+        "ZTR203",
+        "HandleAsync parameter cannot be resolved",
+        "Parameter '{0}' cannot be resolved because {1}",
+        "Ztrata.Queues",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 }

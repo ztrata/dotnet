@@ -8,7 +8,7 @@ internal static class ZtrataBootstrapperEmitter
 {
     public const string FileName = "ZtrataBootstrapper.g.cs";
 
-    public static string Emit(IEnumerable<ServiceModel> services, bool hasRoutes)
+    public static string Emit(IEnumerable<ServiceModel> services, IEnumerable<JobModel> jobs, bool hasRoutes)
     {
         // Uses \n rather than AppendLine so the output is the same on every OS.
         var source = new StringBuilder();
@@ -18,11 +18,17 @@ internal static class ZtrataBootstrapperEmitter
         source.Append("namespace Microsoft.AspNetCore.Builder\n{\n");
         source.Append("    internal static class ZtrataBootstrapper\n    {\n");
 
-        source.Append("        /// <summary>Registers every service marked with a Ztrata lifetime attribute.</summary>\n");
+        source.Append("        /// <summary>Registers every job, and every service marked with a Ztrata lifetime attribute.</summary>\n");
         source.Append("        public static WebApplicationBuilder AddZtrata(this WebApplicationBuilder builder)\n        {\n");
         foreach (var service in services.OrderBy(static service => service.Implementation, StringComparer.Ordinal))
         {
             AppendService(source, service);
+        }
+
+        foreach (var job in jobs.OrderBy(static job => job.Type, StringComparer.Ordinal))
+        {
+            source.Append($"            global::Ztrata.Queues.JobRegistration.AddJob<{job.Type}>(builder.Services, ");
+            source.Append($"static async (job, services, cancellationToken) => await job.HandleAsync({string.Join(", ", job.Arguments)}));\n");
         }
 
         source.Append("            return builder;\n        }\n\n");
