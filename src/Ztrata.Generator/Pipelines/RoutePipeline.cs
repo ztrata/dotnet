@@ -131,6 +131,27 @@ internal static class RoutePipeline
                 ? parameter with { Source = isInPath ? ParameterSource.Route : ParameterSource.Query }
                 : parameter;
 
+            // A name is only missing when an attribute says the model comes from somewhere else.
+            if (resolved is { Key: { } key, Source: not (ParameterSource.Query or ParameterSource.Body), BindingName.Length: > 0 })
+            {
+                if (isInPath)
+                {
+                    // The path holds the key, and the model is looked up with it.
+                    resolved = resolved with
+                    {
+                        Source = ParameterSource.Route,
+                        ParsedType = key.Type,
+                        Parser = key.Parser,
+                        Constraint = key.Constraint,
+                        Problem = resolved.Problem ?? (key.Parser == ParameterParser.None ? "its key cannot be read from a URL" : null),
+                    };
+                }
+                else if (resolved.Source == ParameterSource.Service)
+                {
+                    resolved = resolved with { Problem = resolved.Problem ?? $"the file path has no [{resolved.BindingName}] to look it up with" };
+                }
+            }
+
             // The name says it comes from the path, but its type can't be parsed.
             if (isInPath && resolved.Source is (ParameterSource.Service or ParameterSource.ServiceOrBody))
             {

@@ -68,6 +68,13 @@ internal static class HandlerInspector
         var parser = GetParser(parsedType);
         var (source, bindingName, problem) = GetSource(parameter, parser, acceptsBody);
 
+        var key = GetModelKey(parameter);
+        if (key is not null && source == ParameterSource.Route)
+        {
+            // Its key is what gets parsed.
+            problem = null;
+        }
+
         if (parameter.RefKind != RefKind.None)
         {
             problem = "it is passed by reference";
@@ -87,7 +94,31 @@ internal static class HandlerInspector
             GetConstraint(parsedType),
             parameter.IsOptional(),
             type.ToExpression(parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue : null),
-            problem);
+            problem,
+            key);
+    }
+
+    /// <summary>Finds the key type if the parameter inherits from <c>Ztrata.Data.Model&lt;TSelf, TKey&gt;</c>.</summary>
+    private static ModelKey? GetModelKey(IParameterSymbol parameter)
+    {
+        for (var type = parameter.Type.BaseType; type is not null; type = type.BaseType)
+        {
+            if (type.TypeArguments.Length == 2 && type.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Data.Model")
+            {
+                // The model that is looked up is TSelf, so a class derived from it can't be bound.
+                if (!SymbolEqualityComparer.Default.Equals(type.TypeArguments[0], parameter.Type))
+                {
+                    return null;
+                }
+
+                // Without nullable annotations there is no telling, and a 404 is safer than an unexpected null.
+                var isOptional = parameter.HasExplicitDefaultValue || parameter.Type.NullableAnnotation == NullableAnnotation.Annotated;
+                var key = type.TypeArguments[1];
+                return new(parameter.Type.ToFullName(), key.ToFullName(), GetParser(key), GetConstraint(key), isOptional);
+            }
+        }
+
+        return null;
     }
 
     private static (ParameterSource Source, string? BindingName, string? Problem) GetSource(

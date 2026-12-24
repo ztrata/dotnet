@@ -35,6 +35,7 @@ internal enum ParameterParser
 /// <param name="Constraint">The route constraint for the type, if there is one.</param>
 /// <param name="Fallback">The C# expression to use when an optional value is missing.</param>
 /// <param name="Problem">Why the parameter can't be bound, if it can't.</param>
+/// <param name="Key">How to read the key of a database model. Null for any other type.</param>
 internal sealed record ParameterModel(
     string Name,
     string BindingName,
@@ -45,7 +46,13 @@ internal sealed record ParameterModel(
     string? Constraint,
     bool IsOptional,
     string Fallback,
-    string? Problem);
+    string? Problem,
+    ModelKey? Key);
+
+/// <summary>The key of a <c>Ztrata.Data</c> model, which is what the URL holds in place of the model.</summary>
+/// <param name="ModelType">The model's type, without a nullable annotation.</param>
+/// <param name="IsOptional">Whether the handler accepts null when there is no such model.</param>
+internal sealed record ModelKey(string ModelType, string Type, ParameterParser Parser, string? Constraint, bool IsOptional);
 
 /// <summary>A verb method in a route class.</summary>
 /// <param name="Method">The fully qualified method to call.</param>

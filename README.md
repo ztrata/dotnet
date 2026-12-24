@@ -9,6 +9,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **File-Based Routing (`Routes/`):** Drop a file into `Routes/` (such as `Routes/Users/[Id].cs`), define static HTTP verb handlers (`Get`, `Post`, `Delete`), and Ztrata maps your endpoints at compile time without manual `Map*` calls or attributes.
 - **Zero-Boilerplate Auto-DI:** Annotate services with lightweight markers like `[Scoped]`, `[Singleton]`, or `[Transient]`, and Ztrata wires up your dependency injection container automatically at compile time.
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
+- **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (Vue, React, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
@@ -103,6 +104,74 @@ public async Task FailedAsync(Exception exception, IAlerts alerts, CancellationT
 ```
 
 It is not called for jobs that are cancelled or lost because the app shut down.
+
+## Database Models
+
+Add the `Ztrata.Data` package and an [EF Core database provider](https://learn.microsoft.com/ef/core/providers/), then inherit from `Model<T>`. That gives the class an `int` key named `Id`, and `CreatedAt` and `UpdatedAt` dates that are set when it is saved. For another type of key, use `Model<User, Guid>`.
+
+```csharp
+using Ztrata.Data;
+
+public class User : Model<User>, ISoftDeletes
+{
+    public required string Name { get; set; }
+    public DateTime? DeletedAt { get; set; }
+}
+
+public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
+{
+    public DbSet<User> Users => Set<User>();
+}
+```
+
+Register the context in `Program.cs`:
+
+```csharp
+builder.Services.AddZtrataData<AppDb>(options => options.UseSqlite("Data Source=app.db"));
+```
+
+Models work with an ordinary `DbContext`, so migrations and LINQ queries are the same as ever:
+
+```csharp
+var user = new User { Name = "Ada" };
+await user.SaveAsync(db);
+
+var found = await User.FindAsync(db, user.Id);
+var matches = await User.Query(db).Where(u => u.Name.StartsWith("A")).ToListAsync();
+await user.DeleteAsync(db);
+```
+
+`SaveAsync` and `DeleteAsync` save every change in the context, just like `SaveChangesAsync`.
+
+### Models in Routes
+
+Name a route file after a parameter that is a model, and Ztrata loads it by its key. If there is no such model, the response is a 404 and your handler isn't called:
+
+```csharp
+// Routes/Users/[User].cs → /users/{user:int}
+public static class UserByKey
+{
+    public static User Get(User user) => user;
+}
+```
+
+Declare it as `User?` to get null instead of a 404. If the file is named `[Id].cs`, use `[FromRoute(Name = "id")] User user`.
+
+Each model is looked up only by its own key. In `Routes/Users/[User]/Posts/[Post].cs`, check that the post belongs to the user yourself.
+
+### Soft Deletes
+
+Deleting a model that is `ISoftDeletes` sets `DeletedAt` and keeps its row. Queries and routes no longer find it, unless you ask:
+
+```csharp
+var everyone = await User.Query(db).WithDeleted().ToListAsync();
+await user.RestoreAsync(db);
+await user.ForceDeleteAsync(db); // Deletes the row
+```
+
+Related models are left alone. `db.Remove(user)` is a soft delete too, but throws if it would have deleted or unlinked related models that are loaded.
+
+EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straight to the database: they don't set timestamps, and they really delete. Any query filters you add to a soft-deleted model need a name, as in `HasQueryFilter("Tenant", ...)`.
 
 ## Command Line
 

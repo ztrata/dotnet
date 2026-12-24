@@ -46,6 +46,36 @@ public class RouteTests
         }
         """)));
 
+    [Fact]
+    public Task Looks_Up_Models_By_The_Key_In_The_Url() => Verify(GeneratorHarness.Run(
+        ("Models.cs",
+        """
+        namespace App;
+
+        public class User : Ztrata.Data.Model<User>;
+        public class Post : Ztrata.Data.Model<Post, Guid>;
+        public record Edit(string Title);
+        """),
+        ("Routes/Users/[User]/Posts/[Post].cs",
+        """
+        namespace App.Routes;
+
+        public static class PostByUser
+        {
+            public static string Get(User user, Post? post) => "";
+            public static void Put(User user, Post post, Edit body) { }
+        }
+        """),
+        ("Routes/People/[Id].cs",
+        """
+        namespace App.Routes;
+
+        public static class PersonById
+        {
+            public static void Get([FromRoute(Name = "id")] User user) { }
+        }
+        """)));
+
     [Theory]
     [InlineData("Routes/A.cs", "public record Thing;", "ZTR101", "A.cs")]
     [InlineData("Routes/A.cs", "public static class A { static string Get() => null!; }", "ZTR101", "public static Get")]
@@ -59,6 +89,8 @@ public class RouteTests
     [InlineData("Routes/A.cs", "public static class A { public static void Get(int[] ids) { } }", "ZTR105", "arrays")]
     [InlineData("Routes/A.cs", "public static class A { public static void Post([FromBody] string a, [FromBody] string b) { } }", "ZTR105", "already reads")]
     [InlineData("Routes/A.cs", "public static class A { public static void Get(ref int page) { } }", "ZTR105", "by reference")]
+    [InlineData("Routes/A.cs", "public class Post : Ztrata.Data.Model<Post>; public static class Posts { public static void Get(Post post) { } }", "ZTR105", "no [post]")]
+    [InlineData("Routes/[Post].cs", "public class Post : Ztrata.Data.Model<Post, Version>; public static class Posts { public static void Get(Post post) { } }", "ZTR105", "its key cannot be read")]
     [InlineData("Routes/A.cs", "public static class A { public static void Get<T>() { } }", "ZTR106", "generic")]
     [InlineData("Routes/A.cs", "file static class A { public static void Get() { } }", "ZTR106", "not accessible")]
     [InlineData("Routes/A.cs", "file class Secret : Attribute; public static class A { [Secret] public static void Get() { } }", "ZTR106", "[Secret]")]

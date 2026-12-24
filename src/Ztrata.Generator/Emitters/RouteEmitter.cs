@@ -10,6 +10,7 @@ internal static class RouteEmitter
     public const string FileName = "ZtrataRoutes.g.cs";
 
     private const string Binding = "global::Ztrata.Routing.RouteBinding";
+    private const string ModelBinding = "global::Ztrata.Data.ModelBinding";
     private const string Services = "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions";
 
     public static string Emit(IReadOnlyList<RouteModel> routes)
@@ -97,6 +98,12 @@ internal static class RouteEmitter
                 var isMissing = parameter.Parser == ParameterParser.String ? $"raw{i} is null" : $"string.IsNullOrEmpty(raw{i})";
 
                 Line(5, $"var raw{i} = {Binding}.{(parameter.Source == ParameterSource.Route ? "GetRouteValue" : "GetQueryValue")}(context, {name});");
+                if (GetModelKey(parameter) is not null)
+                {
+                    Line(5, $"var key{i} = {parse};");
+                    continue;
+                }
+
                 Line(5, $"{parameter.Type} p{i} = {(parameter.IsOptional ? $"{isMissing} ? {parameter.Fallback} : {parse}" : parse)};");
             }
         }
@@ -108,6 +115,23 @@ internal static class RouteEmitter
             Line(6, $"await {Binding}.RejectAsync(context, error);");
             Line(6, "return;");
             Line(5, "}");
+        }
+
+        // Models come before the body too, so a missing one is a 404 whatever was sent.
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (GetModelKey(parameters[i]) is { } key)
+            {
+                Line(5, $"var p{i} = await {ModelBinding}.FindAsync<{key.ModelType}, {key.Type}>(context, key{i});");
+                if (!key.IsOptional)
+                {
+                    Line(5, $"if (p{i} is null)");
+                    Line(5, "{");
+                    Line(6, $"await {ModelBinding}.RejectAsync(context, {Quote(parameters[i].BindingName)});");
+                    Line(6, "return;");
+                    Line(5, "}");
+                }
+            }
         }
 
         for (var i = 0; i < parameters.Length; i++)
@@ -183,6 +207,10 @@ internal static class RouteEmitter
             line(depth, $"{target} = body{index}.Value;");
         }
     }
+
+    /// <summary>The key to look the parameter up with, if it is a model that comes from the route.</summary>
+    private static ModelKey? GetModelKey(ParameterModel parameter) =>
+        parameter.Source == ParameterSource.Route ? parameter.Key : null;
 
     private static string Quote(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 }
