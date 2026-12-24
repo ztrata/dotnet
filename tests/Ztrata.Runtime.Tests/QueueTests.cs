@@ -21,7 +21,7 @@ public sealed class QueueTests : IAsyncLifetime
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Logging.AddProvider(_logs);
+        builder.Logging.ClearProviders().AddProvider(_logs);
         builder.AddZtrata();
         _app = builder.Build();
         _queue = _app.Services.GetRequiredService<IQueue>();
@@ -193,6 +193,9 @@ public sealed class QueueTests : IAsyncLifetime
         var worker = Assert.Single(
             _app.Services.GetServices<IHostedService>().OfType<BackgroundService>(),
             service => service.GetType().Namespace == "Ztrata.Queues");
+
+        await new WriteEntry("started").DispatchAsync(_queue, Token);
+        Assert.Equal("started", await _log.NextAsync(Token));
 
         worker.Dispose();
         await worker.StopAsync(Token);
