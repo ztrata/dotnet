@@ -7,7 +7,7 @@ namespace Ztrata.Generator.Models;
 internal sealed record JobModel(string Type, EquatableArray<string> Arguments, RetryModel? Retry, EquatableArray<string>? FailedArguments);
 
 /// <summary>The values of a <c>[Retry]</c> attribute.</summary>
-internal sealed record RetryModel(int Times, int DelaySeconds);
+internal sealed record RetryModel(int Times, int Delay);
 
 /// <summary>Holds either a job to register or the reasons it can't be registered.</summary>
 internal sealed record JobResult(JobModel? Job, EquatableArray<DiagnosticModel> Diagnostics);

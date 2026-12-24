@@ -35,10 +35,10 @@ public class QueueTests
         """));
 
     [Theory]
-    [InlineData("[Retry(3)] public class Job : BaseJob;", "retries: 3, delaySeconds: 5);")]
-    [InlineData("[Retry(2, delaySeconds: 0)] public class Job : BaseJob;", "retries: 2, delaySeconds: 0);")]
-    [InlineData("public class Job : RetriedJob;", "retries: 7, delaySeconds: 5);")]
-    [InlineData("[Retry(1)] public class Job : RetriedJob;", "retries: 1, delaySeconds: 5);")]
+    [InlineData("[Retry(3)] public class Job : BaseJob;", "retries: 3, delay: 5);")]
+    [InlineData("[Retry(2, delay: 0)] public class Job : BaseJob;", "retries: 2, delay: 0);")]
+    [InlineData("public class Job : RetriedJob;", "retries: 7, delay: 5);")]
+    [InlineData("[Retry(1)] public class Job : RetriedJob;", "retries: 1, delay: 5);")]
     public void Retries_Come_From_The_Closest_Attribute(string source, string expected)
     {
         const string bases =

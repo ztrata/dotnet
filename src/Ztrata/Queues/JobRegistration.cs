@@ -13,7 +13,7 @@ public static class JobRegistration
         IServiceCollection services,
         Func<TJob, IServiceProvider, CancellationToken, Task> handle,
         int retries = 0,
-        int delaySeconds = 0,
+        int delay = 0,
         Func<TJob, Exception, IServiceProvider, CancellationToken, Task>? failed = null)
         where TJob : IShouldQueue
     {
@@ -21,7 +21,7 @@ public static class JobRegistration
             typeof(TJob),
             (job, provider, token) => handle((TJob)job, provider, token),
             retries,
-            delaySeconds,
+            delay,
             failed is null ? null : (job, exception, provider, token) => failed((TJob)job, exception, provider, token)));
 
         services.TryAddSingleton<InMemoryQueue>();
@@ -35,10 +35,10 @@ internal sealed record JobHandler(
     Type JobType,
     Func<IShouldQueue, IServiceProvider, CancellationToken, Task> HandleAsync,
     int Retries,
-    int DelaySeconds,
+    int Delay,
     Func<IShouldQueue, Exception, IServiceProvider, CancellationToken, Task>? FailedAsync)
 {
     /// <summary>How long to wait after an attempt has failed. Doubles each time, up to one day.</summary>
     public TimeSpan GetDelay(int attempt) =>
-        TimeSpan.FromSeconds(Math.Min(DelaySeconds * Math.Pow(2, attempt - 1), TimeSpan.SecondsPerDay));
+        TimeSpan.FromSeconds(Math.Min(Delay * Math.Pow(2, attempt - 1), TimeSpan.SecondsPerDay));
 }

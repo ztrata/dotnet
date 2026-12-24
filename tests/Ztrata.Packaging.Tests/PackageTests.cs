@@ -4,20 +4,34 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task App_Created_From_The_Template_Responds()
+    [Theory]
+    [InlineData("net10.0")]
+    [InlineData("net11.0")]
+    public async Task App_Created_From_The_Template_Responds(string framework)
     {
-        var hive = Path.Combine(packages.Folder, "hive");
+        var folder = $"demo-{framework}";
+        var output = $"app-{framework}";
+        var hive = Path.Combine(packages.Folder, $"hive-{framework}");
         var template = Path.Combine(packages.Folder, "packages", $"Ztrata.Templates.{packages.Version}.nupkg");
         await packages.RunAsync("dotnet", "new", "install", template, "--debug:custom-hive", hive);
-        await packages.RunAsync("dotnet", "new", "ztrata", "-n", "Demo", "--debug:custom-hive", hive);
+        await packages.RunAsync("dotnet", "new", "ztrata", "-n", "Demo", "-o", folder, "--debug:custom-hive", hive);
 
-        var project = await File.ReadAllTextAsync(Path.Combine(packages.Folder, "Demo", "Demo.csproj"), Token);
+        var projectFile = Path.Combine(packages.Folder, folder, "Demo.csproj");
+        var project = await File.ReadAllTextAsync(projectFile, Token);
         Assert.Contains($"Include=\"Ztrata\" Version=\"{packages.Version}\"", project);
 
-        await packages.RunAsync("dotnet", "build", "Demo", "-o", "app");
+        const string templateFramework = "<TargetFramework>net10.0</TargetFramework>";
+        Assert.Contains(templateFramework, project);
+        project = project.Replace(templateFramework, $"<TargetFramework>{framework}</TargetFramework>");
+        await File.WriteAllTextAsync(projectFile, project, Token);
 
-        using var app = packages.Start("dotnet", Path.Combine("app", "Demo.dll"), "--urls", "http://127.0.0.1:0");
+        await packages.RunAsync("dotnet", "build", folder, "-o", output);
+
+        // The app must use the package's files for its own framework, not fall back to older ones.
+        var dependencies = await File.ReadAllTextAsync(Path.Combine(packages.Folder, output, "Demo.deps.json"), Token);
+        Assert.Contains($"lib/{framework}/Ztrata.dll", dependencies);
+
+        using var app = packages.Start("dotnet", Path.Combine(output, "Demo.dll"), "--urls", "http://127.0.0.1:0");
         try
         {
             using var client = new HttpClient { BaseAddress = await ReadAddressAsync(app.StandardOutput) };

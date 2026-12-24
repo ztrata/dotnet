@@ -58,7 +58,7 @@ public record Fail : IShouldQueue
     public Task HandleAsync() => throw new InvalidOperationException("Broken job");
 }
 
-[Retry(2, delaySeconds: 1)]
+[Retry(2, delay: 1)]
 public record FailTwice : IShouldQueue
 {
     private int _attempts;
@@ -71,7 +71,7 @@ public record FailTwice : IShouldQueue
     }
 }
 
-[Retry(2, delaySeconds: 0)]
+[Retry(2, delay: 0)]
 public record FailAlways : IShouldQueue
 {
     public Task HandleAsync(JobLog log)
@@ -104,7 +104,7 @@ public record FailInFailedAsync : IShouldQueue
 }
 
 /// <summary>The delay is longer than any test, so a retry only happens if something skips it.</summary>
-[Retry(5, delaySeconds: 3600)]
+[Retry(5, delay: 3600)]
 public record FailWithLongDelay : IShouldQueue
 {
     public Task HandleAsync(JobLog log)
