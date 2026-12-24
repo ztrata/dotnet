@@ -15,6 +15,6 @@ public class RootCommandTests
             .Invoke(new InvocationConfiguration { Output = output });
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("The Ztrata command-line tool.", output.ToString());
+        Assert.Contains("Ztrata CLI", output.ToString());
     }
 }
