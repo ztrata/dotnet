@@ -104,4 +104,21 @@ public async Task FailedAsync(Exception exception, IAlerts alerts, CancellationT
 
 It is not called for jobs that are cancelled or lost because the app shut down.
 
+## Command Line
+
+Create an app, then add to it from anywhere inside its folder:
+
+```sh
+ztrata new MyApp
+cd MyApp
+
+ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
+ztrata make:service UserRepository                   # Services/UserRepository.cs
+ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
+```
+
+Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
+
+Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`.
+
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.
