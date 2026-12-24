@@ -224,6 +224,127 @@ Related models are left alone. `db.Remove(user)` is a soft delete too, but throw
 
 EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straight to the database: they don't set timestamps, and they really delete. Any query filters you add to a soft-deleted model need a name, as in `HasQueryFilter("Tenant", ...)`.
 
+## Inertia Pages
+
+Add the `Ztrata.Inertia` package to build pages with Vue, React or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. Set it up in `Program.cs`:
+
+```csharp
+using Ztrata.Inertia;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddZtrataInertia();
+builder.AddZtrata();
+
+var app = builder.Build();
+app.UseStaticFiles();
+app.UseZtrataInertia(); // Before UseZtrata
+app.UseZtrata();
+app.Run();
+```
+
+A route then responds with a component and its props:
+
+```csharp
+// Routes/Users/Index.cs → /users
+public static class UsersIndex
+{
+    public static async Task<InertiaResult> Get(IUserRepository users) =>
+        Inertia.Render("Users/Index", new { Users = await users.AllAsync() });
+
+    public static async Task<IResult> Post(CreateUser body, IUserRepository users)
+    {
+        await users.AddAsync(body.Name, body.Email);
+        return TypedResults.Redirect("/users");
+    }
+}
+```
+
+Prop names follow your JSON settings, so `Users` is `users` in the component. Everything in the props is visible in the browser, so don't pass a whole model if part of it is private.
+
+### Frontend
+
+For Vue, run `npm install vue @inertiajs/vue3 vite @vitejs/plugin-vue` in the project's folder, with `"type": "module"` in `package.json`, and add two files:
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+
+export default defineConfig(({ command }) => ({
+  plugins: [vue()],
+  base: command === 'build' ? '/build/' : '/',
+  publicDir: false,
+  server: { port: 5173, strictPort: true, origin: 'http://localhost:5173' },
+  build: {
+    outDir: 'wwwroot/build',
+    emptyOutDir: true,
+    manifest: 'manifest.json',
+    rolldownOptions: { input: 'Client/app.js' },
+  },
+}))
+```
+
+```js
+// Client/app.js
+import { createApp, h } from 'vue'
+import { createInertiaApp } from '@inertiajs/vue3'
+
+createInertiaApp({
+  resolve: name => import.meta.glob('./Pages/**/*.vue')[`./Pages/${name}.vue`](),
+  setup({ el, App, props, plugin }) {
+    createApp({ render: () => h(App, props) }).use(plugin).mount(el)
+  },
+})
+```
+
+`Users/Index` is now `Client/Pages/Users/Index.vue`. In development, run `npx vite` next to `dotnet run`. To publish, run `npx vite build` first. Open pages reload by themselves after a new build.
+
+Use the options for another entry file, or to write the HTML document yourself:
+
+```csharp
+builder.Services.AddZtrataInertia(options =>
+{
+    options.Vite.Entry = "Client/app.jsx";
+    options.Vite.ReactRefresh = true; // Only for React
+    options.Document = view => $"""
+        <!DOCTYPE html>
+        <html lang="en">
+        <head><title>My App</title>{view.Head}</head>
+        <body>{view.Body}</body>
+        </html>
+        """;
+});
+```
+
+### Forms
+
+[Validation](#validation) works with Inertia's forms as it is. When a form isn't valid, the browser goes back to its page, and the first message for each field is in `form.errors`, such as `form.errors.email` or `form.errors['items.0.count']`. Errors about the form as a whole are in `form.errors['']`.
+
+The errors travel in a small encrypted cookie. If there are too many to fit, only the first are shown. If the app runs on several servers, they need to [share their data protection keys](https://learn.microsoft.com/aspnet/core/security/data-protection/configuration/overview).
+
+Request bodies must be JSON, so forms that upload files don't work yet.
+
+### Props
+
+`Share` adds props to every page. Other props can wait until they are needed:
+
+```csharp
+builder.Services.AddZtrataInertia(options =>
+    options.Share(context => new { UserName = context.User.Identity?.Name }));
+```
+
+```csharp
+Inertia.Render("Users/Index", new
+{
+    Users = await users.AllAsync(),
+    Stats = Inertia.Defer(() => users.CountByMonthAsync()), // Loaded once the page is showing
+    Export = Inertia.Optional(() => users.ExportAsync()),   // Only if a partial reload asks for it
+    Time = Inertia.Always(DateTime.UtcNow),                 // Even if a partial reload doesn't ask for it
+});
+```
+
+To leave the app from a route, such as for a payment page, return `Inertia.Location("https://...")`.
+
 ## Command Line
 
 Create an app, then add to it from anywhere inside its folder:

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Ztrata.Validation;
 
 namespace Ztrata.Routing;
 
@@ -102,6 +103,14 @@ public static class RouteBinding
         }
         catch (JsonException exception)
         {
+            // A value of the wrong type, such as text in a number field, is an error about that field.
+            if (exception.Path is ['$', '.', .. var field]
+                && context.Features.Get<IValidationResponder>() is { } responder
+                && await responder.TryRespondAsync(context, new Dictionary<string, string[]> { [field] = ["The value is not valid."] }))
+            {
+                return default;
+            }
+
             var place = string.IsNullOrEmpty(exception.Path) ? "" : $" The problem is at '{exception.Path}'.";
             await RejectAsync(context, $"The request body could not be read as JSON.{place}");
             return default;

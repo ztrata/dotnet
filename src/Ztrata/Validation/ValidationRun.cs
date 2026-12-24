@@ -63,7 +63,7 @@ public sealed class ValidationRun(HttpContext context)
         }
     }
 
-    /// <summary>Writes a 400 response and returns true if there are any errors.</summary>
+    /// <summary>If there are any errors, writes a 400 response, or what the responder makes of them, and returns true.</summary>
     public async ValueTask<bool> RejectAsync()
     {
         if (ErrorCount == 0)
@@ -71,8 +71,12 @@ public sealed class ValidationRun(HttpContext context)
             return false;
         }
 
-        await TypedResults.ValidationProblem(_errors.ToDictionary(static error => error.Key, static error => error.Value.ToArray()))
-            .ExecuteAsync(context);
+        var errors = _errors.ToDictionary(static error => error.Key, static error => error.Value.ToArray());
+        if (context.Features.Get<IValidationResponder>() is not { } responder || !await responder.TryRespondAsync(context, errors))
+        {
+            await TypedResults.ValidationProblem(errors).ExecuteAsync(context);
+        }
+
         return true;
     }
 
