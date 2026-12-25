@@ -41,7 +41,7 @@ public static class ModelBinding
         }
 
         throw new InvalidOperationException(
-            $"No DbContext has a '{typeof(TModel)}'. Add a DbSet for it, and register the context with AddZtrataData.");
+            $"No DbContext has a '{typeof(TModel)}'. Add a DbSet for it, and register the context with options.UseData in AddZtrata.");
     }
 
     public static Task RejectAsync(HttpContext context, string name) =>

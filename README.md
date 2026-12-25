@@ -11,7 +11,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
 - **Automatic Validation:** Put standard .NET validation attributes on a request body, and your handler only runs if it is valid.
 - **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
-- **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (Vue, React, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
+- **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (React, Vue, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
 ## Quick Start
@@ -170,7 +170,7 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 Register the context in `Program.cs`:
 
 ```csharp
-builder.Services.AddZtrataData<AppDb>(options => options.UseSqlite("Data Source=app.db"));
+builder.AddZtrata(options => options.UseData<AppDb>(db => db.UseSqlite("Data Source=app.db")));
 ```
 
 Models work with an ordinary `DbContext`, so migrations and LINQ queries are the same as ever:
@@ -224,6 +224,132 @@ Related models are left alone. `db.Remove(user)` is a soft delete too, but throw
 
 EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straight to the database: they don't set timestamps, and they really delete. Any query filters you add to a soft-deleted model need a name, as in `HasQueryFilter("Tenant", ...)`.
 
+## Inertia Pages
+
+Add the `Ztrata.Inertia` package to build pages with React, Vue or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. To start a new app, run `ztrata new MyApp --inertia`, which uses React. For another framework, add `vue` or `svelte` to the end. It has everything below already set up.
+
+In an existing app, turn it on in `Program.cs`:
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+builder.AddZtrata(options => options.UseInertia(inertia =>
+{
+    inertia.Vite.Entry = "Client/app.jsx";
+    inertia.Vite.ReactRefresh = true; // Updates pages as you edit them
+}));
+
+var app = builder.Build();
+app.UseZtrata();
+app.Run();
+```
+
+Vue and Svelte don't need those two options, just `options.UseInertia()`. Their entry file is `Client/app.js`.
+
+`UseInertia()` also serves the files in `wwwroot`, which is where the built frontend goes, so you don't need `app.UseStaticFiles()`. To change how files are served, such as their cache headers, configure `StaticFileOptions`.
+
+A route then responds with a component and its props:
+
+```csharp
+// Routes/Users/Index.cs → /users
+using Ztrata.Inertia;
+
+public static class UsersIndex
+{
+    public static async Task<InertiaResult> Get(IUserRepository users) =>
+        Inertia.Render("Users/Index", new { Users = await users.AllAsync() });
+
+    public static async Task<IResult> Post(CreateUser body, IUserRepository users)
+    {
+        await users.AddAsync(body.Name, body.Email);
+        return TypedResults.Redirect("/users");
+    }
+}
+```
+
+Prop names follow your JSON settings, so `Users` is `users` in the component. Everything in the props is visible in the browser, so don't pass a whole model if part of it is private.
+
+### Frontend
+
+For React, run `npm install react react-dom @inertiajs/react vite @vitejs/plugin-react` in the project's folder, with `"type": "module"` in `package.json`, and add the two files below. For Vue or Svelte, copy the same files from a new app.
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig(({ command }) => ({
+  plugins: [react()],
+  base: command === 'build' ? '/build/' : '/',
+  publicDir: false,
+  server: { port: 5173, strictPort: true, origin: 'http://localhost:5173' },
+  build: {
+    outDir: 'wwwroot/build',
+    emptyOutDir: true,
+    manifest: 'manifest.json',
+    rolldownOptions: { input: 'Client/app.jsx' },
+  },
+}))
+```
+
+```jsx
+// Client/app.jsx
+import { createRoot } from 'react-dom/client'
+import { createInertiaApp } from '@inertiajs/react'
+
+createInertiaApp({
+  resolve: name => import.meta.glob('./Pages/**/*.jsx')[`./Pages/${name}.jsx`](),
+  setup({ el, App, props }) {
+    createRoot(el).render(<App {...props} />)
+  },
+})
+```
+
+`Users/Index` is now `Client/Pages/Users/Index.jsx`. In development, run `npx vite` next to `dotnet run`, with `ASPNETCORE_ENVIRONMENT` set to `Development`, as `launchSettings.json` does in new apps. To publish, run `npx vite build` first. Open pages reload by themselves after a new build.
+
+To write the HTML document yourself, set `Document`:
+
+```csharp
+builder.AddZtrata(options => options.UseInertia(inertia =>
+{
+    inertia.Document = view => $"""
+        <!DOCTYPE html>
+        <html lang="en">
+        <head><title>My App</title>{view.Head}</head>
+        <body>{view.Body}</body>
+        </html>
+        """;
+}));
+```
+
+### Forms
+
+[Validation](#validation) works with Inertia's forms as it is. When a form isn't valid, the browser goes back to its page, and the first message for each field is in `form.errors`, such as `form.errors.email` or `form.errors['items.0.count']`. Errors about the form as a whole are in `form.errors['']`.
+
+The errors travel in a small encrypted cookie. If there are too many to fit, only the first are shown. If the app runs on several servers, they need to [share their data protection keys](https://learn.microsoft.com/aspnet/core/security/data-protection/configuration/overview).
+
+Request bodies must be JSON, so forms that upload files don't work yet.
+
+### Props
+
+`Share` adds props to every page. Other props can wait until they are needed:
+
+```csharp
+builder.AddZtrata(options => options.UseInertia(inertia =>
+    inertia.Share(context => new { UserName = context.User.Identity?.Name })));
+```
+
+```csharp
+Inertia.Render("Users/Index", new
+{
+    Users = await users.AllAsync(),
+    Stats = Inertia.Defer(() => users.CountByMonthAsync()), // Loaded once the page is showing
+    Export = Inertia.Optional(() => users.ExportAsync()),   // Only if a partial reload asks for it
+    Time = Inertia.Always(DateTime.UtcNow),                 // Even if a partial reload doesn't ask for it
+});
+```
+
+To leave the app from a route, such as for a payment page, return `Inertia.Location("https://...")`.
+
 ## Command Line
 
 Create an app, then add to it from anywhere inside its folder:
@@ -236,6 +362,15 @@ ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
 ```
+
+There are two kinds of app:
+
+| Command | App |
+|---|---|
+| `ztrata new MyApp` | **Empty:** a single route, and nothing but `AddZtrata` and `UseZtrata`. |
+| `ztrata new MyApp --inertia` | **Pages:** [Inertia pages](#inertia-pages) in React, built with Vite. Add `vue` or `svelte` for another framework. Needs [Node.js](https://nodejs.org) 22.12 or later. |
+
+They are also available as `dotnet new empty` and `dotnet new pages`, once you run `dotnet new install Ztrata.Templates`.
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 

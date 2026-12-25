@@ -7,5 +7,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <ProjectReference Include="..\Ztrata\Ztrata.csproj" />
   </ItemGroup>
 </Project>

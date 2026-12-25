@@ -29,8 +29,7 @@ public sealed class ScopedBindingTests : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
-        builder.AddZtrata();
-        builder.Services.AddZtrataData<TestDb>(options => options.UseSqlite(_connection));
+        builder.AddZtrata(options => options.UseData<TestDb>(db => db.UseSqlite(_connection)));
         _app = builder.Build();
         _app.UseZtrata();
 

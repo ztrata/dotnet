@@ -83,6 +83,11 @@ public sealed class PackagesFixture : IAsyncLifetime
         }
     }
 
+    /// <summary>Runs npm, which is a script on Windows and so can't be started directly.</summary>
+    public Task<string> RunNpmAsync(string folder, params string[] arguments) => OperatingSystem.IsWindows()
+        ? RunInAsync(folder, "cmd", ["/c", "npm", .. arguments])
+        : RunInAsync(folder, "npm", arguments);
+
     public Process Start(string program, params string[] arguments) => StartIn(Folder, program, arguments);
 
     private Process StartIn(string folder, string program, string[] arguments)

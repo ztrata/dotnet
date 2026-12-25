@@ -22,7 +22,7 @@ public sealed class CliFixture : IDisposable
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var exitCode = await new ZtrataRootCommand(folder)
+        var exitCode = await new ZRootCommand(folder)
             .Parse(arguments)
             .InvokeAsync(new InvocationConfiguration { Output = output, Error = error }, TestContext.Current.CancellationToken);
         return (exitCode, output.ToString(), error.ToString());

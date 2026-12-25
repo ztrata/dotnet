@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Ztrata.Data.Tests;
 
@@ -8,23 +10,24 @@ public sealed class ModelTests : IAsyncLifetime
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly TestClock _clock = new();
-    private ServiceProvider _services = null!;
+    private WebApplication _app = null!;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await _connection.OpenAsync(Token);
-        _services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(_clock)
-            .AddZtrataData<TestDb>(options => options.UseSqlite(_connection))
-            .BuildServiceProvider();
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<TimeProvider>(_clock);
+        builder.AddZtrata(options => options.UseData<TestDb>(db => db.UseSqlite(_connection)));
+        _app = builder.Build();
         await InScope(db => db.Database.EnsureCreatedAsync(Token));
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _services.DisposeAsync();
+        await _app.DisposeAsync();
         await _connection.DisposeAsync();
     }
 
@@ -190,7 +193,7 @@ public sealed class ModelTests : IAsyncLifetime
 
     private async Task InScope(Func<TestDb, Task> action)
     {
-        await using var scope = _services.CreateAsyncScope();
+        await using var scope = _app.Services.CreateAsyncScope();
         await action(scope.ServiceProvider.GetRequiredService<TestDb>());
     }
 }
