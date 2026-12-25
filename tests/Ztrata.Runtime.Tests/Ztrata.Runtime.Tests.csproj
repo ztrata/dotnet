@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\samples\Ztrata.Kitchen\Ztrata.Kitchen.csproj" />
+    <ProjectReference Include="..\..\samples\Kitchen\Kitchen.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Generator\Ztrata.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

@@ -186,6 +186,24 @@ await user.DeleteAsync(db);
 
 `SaveAsync` and `DeleteAsync` save every change in the context, just like `SaveChangesAsync`.
 
+### Relationships
+
+Put `[BelongsTo<T>]` on a property that holds the key of another model:
+
+```csharp
+public class Post : Model<Post>
+{
+    [BelongsTo<User>]
+    public int UserId { get; set; }
+
+    public required string Title { get; set; }
+}
+```
+
+This adds a foreign key to the database, without a navigation property or any code in `OnModelCreating`. Use `int?` if a post can exist without a user. Both models must be in the `DbContext`.
+
+Navigation properties and `OnModelCreating` work as usual too. If you configure the same key in `OnModelCreating`, that is used instead.
+
 ### Models in Routes
 
 Name a route file after a parameter that is a model, and Ztrata loads it by its key. If there is no such model, the response is a 404 and your handler isn't called:

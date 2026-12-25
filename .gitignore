@@ -36,6 +36,11 @@ coverage*.json
 # Keep *.verified.* tracked in Git, ignore *.received.* diffs
 *.received.*
 
+# SQLite databases created by the samples
+samples/**/*.db
+samples/**/*.db-shm
+samples/**/*.db-wal
+
 # ==========================================
 # Ztrata Generated Files
 # ==========================================

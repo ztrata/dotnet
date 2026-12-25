@@ -12,7 +12,9 @@ internal sealed class DataOptionsExtension : IDbContextOptionsExtension
 
     public void ApplyServices(IServiceCollection services)
     {
-        new EntityFrameworkServicesBuilder(services).TryAdd<IConventionSetPlugin, ModelConvention>();
+        new EntityFrameworkServicesBuilder(services)
+            .TryAdd<IConventionSetPlugin, ModelConvention>()
+            .TryAdd<IConventionSetPlugin, BelongsToConvention>();
         services.AddSingleton<IInterceptor, ModelInterceptor>();
     }
 
