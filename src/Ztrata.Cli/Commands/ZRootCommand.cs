@@ -12,5 +12,7 @@ public sealed class ZRootCommand : RootCommand
         Add(new MakeRouteCommand(directory));
         Add(new MakeServiceCommand(directory));
         Add(new MakeJobCommand(directory));
+        Add(new MakeFactoryCommand(directory));
+        Add(new DbSeedCommand(directory));
     }
 }

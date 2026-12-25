@@ -1,0 +1,60 @@
+# Ztrata
+
+A batteries-included web framework built on ASP.NET Core. A source generator wires up your routes, services, jobs and validation at compile time, without runtime reflection.
+
+## Install
+
+```sh
+dotnet add package Ztrata --prerelease
+```
+
+To start a new app instead, use the [`Ztrata.Cli`](https://www.nuget.org/packages/Ztrata.Cli) tool.
+
+## Get started
+
+```csharp
+// Program.cs
+var builder = WebApplication.CreateBuilder(args);
+builder.AddZtrata();
+
+var app = builder.Build();
+app.UseZtrata();
+app.Run();
+```
+
+Add a file to `Routes/`, and its path decides the URL:
+
+```csharp
+// Routes/Users/[Id].cs → /users/{id:int}
+namespace MyApp.Routes.Users;
+
+public static class UserById
+{
+    public static async Task<IResult> Get(int id, IUserRepository users) =>
+        await users.FindAsync(id) is { } user ? TypedResults.Ok(user) : TypedResults.NotFound();
+}
+```
+
+Mark a class to register it as a service:
+
+```csharp
+using Ztrata.DependencyInjection;
+
+[Scoped]
+public class UserRepository : IUserRepository
+{
+    // ...
+}
+```
+
+## Also included
+
+- **Validation:** .NET's validation attributes on a request body are checked before your handler runs.
+- **Background jobs:** implement `IShouldQueue`, then call `DispatchAsync`. Add `[Retry]` to run failed jobs again.
+
+## Related packages
+
+- [`Ztrata.Data`](https://www.nuget.org/packages/Ztrata.Data): Entity Framework Core models.
+- [`Ztrata.Inertia`](https://www.nuget.org/packages/Ztrata.Inertia): pages in React, Vue or Svelte.
+
+See the [full documentation](https://github.com/ztrata/dotnet#readme).

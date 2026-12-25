@@ -15,6 +15,7 @@ namespace Microsoft.AspNetCore.Builder
         {
             global::Ztrata.Setup.Add(builder, configure);
             builder.Services.AddScoped<global::App.Mailer>();
+            global::Ztrata.Data.Seeding.SeederRegistration.AddSeeding(builder.Services);
             return builder;
         }
 

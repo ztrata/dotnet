@@ -8,7 +8,9 @@ internal static class ZBootstrapperEmitter
 {
     public const string FileName = "ZBootstrapper.g.cs";
 
-    public static string Emit(IEnumerable<ServiceModel> services, IEnumerable<JobModel> jobs, bool hasRoutes)
+    /// <param name="seeders">Null if the app doesn't use the package for them.</param>
+    public static string Emit(
+        IEnumerable<ServiceModel> services, IEnumerable<JobModel> jobs, IEnumerable<SeederModel>? seeders, bool hasRoutes)
     {
         // Uses \n rather than AppendLine so the output is the same on every OS.
         var source = new StringBuilder();
@@ -44,6 +46,17 @@ internal static class ZBootstrapperEmitter
             }
 
             source.Append(");\n");
+        }
+
+        if (seeders is not null)
+        {
+            source.Append("            global::Ztrata.Data.Seeding.SeederRegistration.AddSeeding(builder.Services);\n");
+            foreach (var seeder in seeders.OrderBy(static seeder => seeder.Type, StringComparer.Ordinal))
+            {
+                source.Append($"            global::Ztrata.Data.Seeding.SeederRegistration.AddSeeder<{seeder.Type}>(builder.Services, ");
+                source.Append($"static async (seeder, services, cancellationToken) => await seeder.SeedAsync({string.Join(", ", seeder.Arguments)})");
+                source.Append(seeder.Order == 0 ? ");\n" : $", order: {seeder.Order});\n");
+            }
         }
 
         source.Append("            return builder;\n        }\n\n");

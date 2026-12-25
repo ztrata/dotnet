@@ -1,0 +1,20 @@
+# Ztrata.Templates
+
+Project templates for [Ztrata](https://www.nuget.org/packages/Ztrata), a web framework built on ASP.NET Core.
+
+The [`Ztrata.Cli`](https://www.nuget.org/packages/Ztrata.Cli) tool installs these for you when you run `ztrata new`. To use them with `dotnet new` instead, install them with the version you want:
+
+```sh
+dotnet new install Ztrata.Templates@<version>
+```
+
+## Templates
+
+| Command | App |
+|---|---|
+| `dotnet new empty -n MyApp` | A single route, and nothing else |
+| `dotnet new pages -n MyApp` | [Inertia](https://inertiajs.com) pages in React, built with Vite |
+
+For pages in another framework, add `--inertia vue` or `--inertia svelte`. Apps with pages need [Node.js](https://nodejs.org) 22.12 or later.
+
+See the [full documentation](https://github.com/ztrata/dotnet#readme).

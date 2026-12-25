@@ -107,4 +107,28 @@ internal static class Diagnostics
         "Ztrata.Queues",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SeederCannotBeRun = new(
+        "ZTR301",
+        "Seeder cannot be run",
+        "'{0}' cannot be run as a seeder because {1}",
+        "Ztrata.Data",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidSeederMethod = new(
+        "ZTR302",
+        "Seeder method is missing or cannot be used",
+        "'{0}' cannot be run because {1}",
+        "Ztrata.Data",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SeederParameterCannotBeResolved = new(
+        "ZTR303",
+        "Seeder method parameter cannot be resolved",
+        "Parameter '{0}' cannot be resolved because {1}",
+        "Ztrata.Data",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 }

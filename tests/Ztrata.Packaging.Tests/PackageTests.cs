@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Ztrata.Packaging.Tests;
 
@@ -44,6 +46,23 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
             app.Kill(entireProcessTree: true);
             await app.WaitForExitAsync(Token);
         }
+    }
+
+    [Fact]
+    public void Every_Package_Has_A_Readme()
+    {
+        var files = Directory.GetFiles(Path.Combine(packages.Folder, "packages"), "*.nupkg");
+
+        Assert.NotEmpty(files);
+        Assert.All(files, static file =>
+        {
+            using var package = ZipFile.OpenRead(file);
+            using var nuspec = Assert.Single(package.Entries, static entry => entry.FullName.EndsWith(".nuspec")).Open();
+            var readme = XDocument.Load(nuspec).Descendants().SingleOrDefault(static element => element.Name.LocalName == "readme");
+
+            Assert.Equal("README.md", readme?.Value);
+            Assert.True(package.GetEntry("README.md") is { Length: > 0 });
+        });
     }
 
     [Fact]
@@ -103,6 +122,92 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
             app.Kill(entireProcessTree: true);
             await app.WaitForExitAsync(Token);
         }
+    }
+
+    [Fact]
+    public async Task Cli_Seeds_The_Database_Of_An_App()
+    {
+        await packages.RunAsync("dotnet", "tool", "install", "Ztrata.Cli", "--version", packages.Version, "--tool-path", "seed-tools");
+        var ztrata = Path.Combine(packages.Folder, "seed-tools", "ztrata");
+        await packages.RunAsync(ztrata, "new", "seeded");
+
+        var project = Path.Combine(packages.Folder, "seeded");
+        await packages.RunInAsync(project, "dotnet", "add", "package", "Ztrata.Data.Seeding", "--version", packages.Version);
+        await packages.RunInAsync(project, "dotnet", "add", "package", "Microsoft.EntityFrameworkCore.Sqlite", "--version", "10.0.*");
+        await File.WriteAllTextAsync(Path.Combine(project, "User.cs"),
+            """
+            using Microsoft.EntityFrameworkCore;
+            using Ztrata.Data;
+
+            namespace seeded;
+
+            public class User : Model<User>;
+
+            public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
+            {
+                public DbSet<User> Users => Set<User>();
+            }
+            """, Token);
+        await File.WriteAllTextAsync(Path.Combine(project, "Program.cs"),
+            """
+            using Microsoft.EntityFrameworkCore;
+            using seeded;
+
+            var builder = WebApplication.CreateBuilder(args);
+            builder.AddZtrata(options => options.UseData<AppDb>(db => db.UseSqlite("Data Source=app.db")));
+
+            var app = builder.Build();
+            using (var scope = app.Services.CreateScope())
+            {
+                scope.ServiceProvider.GetRequiredService<AppDb>().Database.EnsureCreated();
+            }
+
+            app.UseZtrata();
+            app.Run();
+            """, Token);
+        await packages.RunInAsync(project, ztrata, "make:factory", "User");
+
+        var problem = await packages.FailInAsync(project, ztrata, "db:seed");
+        Assert.Contains("There are no seeders", problem);
+
+        await File.WriteAllTextAsync(Path.Combine(project, "Seeders.cs"),
+            """
+            using Microsoft.EntityFrameworkCore;
+            using seeded.Factories;
+            using Ztrata.Data.Seeding;
+
+            namespace seeded;
+
+            public class UserSeeder : IDatabaseSeeder
+            {
+                public async Task SeedAsync(AppDb db, CancellationToken cancellationToken)
+                {
+                    await new UserFactory().CreateManyAsync(db, 5, cancellationToken);
+                    Console.WriteLine($"{await db.Users.CountAsync(cancellationToken)} users");
+                }
+            }
+
+            public class BrokenSeeder : IDatabaseSeeder
+            {
+                public Task SeedAsync() => throw new InvalidOperationException("Out of seeds");
+            }
+            """, Token);
+
+        var output = await packages.RunInAsync(project, ztrata, "db:seed", "UserSeeder");
+        Assert.Contains("5 users", output);
+        Assert.Contains("Seeded UserSeeder", output);
+        Assert.DoesNotContain("Now listening", output);
+
+        problem = await packages.FailInAsync(project, ztrata, "db:seed", "BrokenSeeder");
+        Assert.Contains("Out of seeds", problem);
+
+        // The launch settings are what make this the Development environment.
+        File.Delete(Path.Combine(project, "Properties", "launchSettings.json"));
+        problem = await packages.FailInAsync(project, ztrata, "db:seed", "UserSeeder");
+        Assert.Contains("--force", problem);
+
+        output = await packages.RunInAsync(project, ztrata, "db:seed", "UserSeeder", "--force");
+        Assert.Contains("10 users", output);
     }
 
     [Theory]

@@ -6,7 +6,11 @@ namespace Ztrata.Cli;
 /// <summary>Runs the <c>dotnet</c> command.</summary>
 internal static class DotNet
 {
-    public static async Task<DotNetResult> RunAsync(string directory, string[] arguments, CancellationToken cancellationToken)
+    public static async Task<DotNetResult> RunAsync(
+        string directory,
+        string[] arguments,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var start = new ProcessStartInfo("dotnet", arguments)
         {
@@ -14,6 +18,10 @@ internal static class DotNet
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            start.Environment[name] = value;
+        }
 
         using var process = Start(start);
         try

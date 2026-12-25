@@ -14,6 +14,7 @@ namespace Microsoft.AspNetCore.Builder
             this WebApplicationBuilder builder, global::System.Action<global::Ztrata.ZOptions> configure = null)
         {
             global::Ztrata.Setup.Add(builder, configure);
+            global::Ztrata.Data.Seeding.SeederRegistration.AddSeeding(builder.Services);
             return builder;
         }
 

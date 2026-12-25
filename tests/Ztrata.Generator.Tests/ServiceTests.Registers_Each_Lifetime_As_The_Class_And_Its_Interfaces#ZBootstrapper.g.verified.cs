@@ -23,6 +23,7 @@ namespace Microsoft.AspNetCore.Builder
             builder.Services.AddScoped<global::App.Store>();
             builder.Services.AddScoped<global::App.IReader>(static provider => provider.GetRequiredService<global::App.Store>());
             builder.Services.AddScoped<global::App.IWriter>(static provider => provider.GetRequiredService<global::App.Store>());
+            global::Ztrata.Data.Seeding.SeederRegistration.AddSeeding(builder.Services);
             return builder;
         }
 

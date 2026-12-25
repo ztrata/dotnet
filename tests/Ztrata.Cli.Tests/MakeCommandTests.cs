@@ -56,6 +56,8 @@ public sealed class MakeCommandTests : IDisposable
     [InlineData("make:service", "my-service")]
     [InlineData("make:service", "Mailer", "--singleton", "--transient")]
     [InlineData("make:job", "1Job")]
+    [InlineData("make:factory", "../User")]
+    [InlineData("make:factory", "Factory")]
     [InlineData("new", "../app")]
     [InlineData("new", "my app")]
     public async Task Invalid_Input_Creates_Nothing(params string[] arguments)
@@ -101,6 +103,61 @@ public sealed class MakeCommandTests : IDisposable
         var content = _cli.Read("Jobs/SendWelcomeEmail.cs");
         Assert.Contains("namespace my_app.Jobs;", content);
         Assert.Contains("public record SendWelcomeEmail() : IShouldQueue", content);
+    }
+
+    [Theory]
+    [InlineData("User")]
+    [InlineData("UserFactory")]
+    [InlineData("Factories/UserFactory.cs")]
+    public async Task Make_Factory_Finds_The_Model(string name)
+    {
+        await WriteAsync("Models/User.cs", "namespace my_app.Models;\n\npublic sealed class User : Model<User>;");
+        await WriteAsync("Models/UserRole.cs", "namespace my_app.Roles;\n\npublic class UserRole;");
+        await WriteAsync("obj/User.cs", "namespace Generated;\n\npublic class User;");
+
+        var (exitCode, _, error) = await _cli.RunAsync("make:factory", name);
+
+        Assert.Equal((0, ""), (exitCode, error));
+        Assert.Equal(
+            """
+            using Bogus;
+            using my_app.Models;
+            using Ztrata.Data.Seeding;
+
+            namespace my_app.Factories;
+
+            public class UserFactory : Factory<User>
+            {
+                protected override User Define(Faker fake) => new()
+                {
+                    // Name = fake.Name.FullName(),
+                };
+            }
+
+            """.ReplaceLineEndings("\n"),
+            _cli.Read("Factories/UserFactory.cs"));
+    }
+
+    [Theory]
+    [InlineData("namespace my_app;\n\npublic class User;")]
+    [InlineData("public class Other;")]
+    public async Task Make_Factory_Leaves_Out_A_Using_It_Does_Not_Need(string source)
+    {
+        await WriteAsync("User.cs", source);
+
+        var (exitCode, _, _) = await _cli.RunAsync("make:factory", "User");
+
+        Assert.Equal(0, exitCode);
+        Assert.StartsWith("using Bogus;\nusing Ztrata.Data.Seeding;\n\nnamespace", _cli.Read("Factories/UserFactory.cs"));
+    }
+
+    [Fact]
+    public async Task Db_Seed_Needs_The_Seeding_Package()
+    {
+        var (exitCode, _, error) = await _cli.RunAsync("db:seed");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("dotnet add package Ztrata.Data.Seeding", error);
     }
 
     [Fact]
@@ -155,5 +212,12 @@ public sealed class MakeCommandTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Contains("already exists", error);
+    }
+
+    private async Task WriteAsync(string path, string content)
+    {
+        var file = Path.Combine(_cli.Folder, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, content, TestContext.Current.CancellationToken);
     }
 }

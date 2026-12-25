@@ -18,6 +18,7 @@ namespace Microsoft.AspNetCore.Builder
             global::Ztrata.Queues.JobRegistration.AddJob<global::App.SendEmail>(builder.Services, static async (job, services, cancellationToken) => await job.HandleAsync(services.GetRequiredService<global::App.IStore>(), services.GetService<global::App.IMailer>(), cancellationToken));
             global::Ztrata.Queues.JobRegistration.AddJob<global::App.Small>(builder.Services, static async (job, services, cancellationToken) => await job.HandleAsync());
             global::Ztrata.Queues.JobRegistration.AddJob<global::App.Split>(builder.Services, static async (job, services, cancellationToken) => await job.HandleAsync());
+            global::Ztrata.Data.Seeding.SeederRegistration.AddSeeding(builder.Services);
             return builder;
         }
 

@@ -21,21 +21,12 @@ internal static class QueuePipeline
             .Select(static (result, _) => result!)
             .Collect();
 
-    private static bool IsCandidate(SyntaxNode node) =>
+    internal static bool IsCandidate(SyntaxNode node) =>
         node is TypeDeclarationSyntax { BaseList: not null } and not InterfaceDeclarationSyntax;
 
     private static JobResult? Inspect(TypeDeclarationSyntax syntax, SemanticModel model, CancellationToken token)
     {
-        // An abstract class can't be dispatched, but the jobs that derive from it can.
-        if (model.GetDeclaredSymbol(syntax, token) is not { IsAbstract: false } type
-            || !type.AllInterfaces.Any(static contract => contract.ToDisplayString() == "Ztrata.Queues.IShouldQueue"))
-        {
-            return null;
-        }
-
-        // Several parts of a partial type can match, so only the first one counts.
-        var first = type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(token)).First(IsCandidate);
-        if (first != syntax)
+        if (FindType(syntax, "Ztrata.Queues.IShouldQueue", model, token) is not { } type)
         {
             return null;
         }
@@ -65,7 +56,7 @@ internal static class QueuePipeline
 
         var diagnostics = handle!.Parameters
             .Concat(failed is null ? [] : failed.Parameters)
-            .Select(parameter => GetParameterProblem(parameter) is { } parameterProblem
+            .Select(parameter => GetParameterProblem(parameter, "it is not a service; store data the job needs in a property of the job") is { } parameterProblem
                 ? DiagnosticModel.Create(
                     Diagnostics.JobParameterCannotBeResolved,
                     parameter.Locations.FirstOrDefault(static candidate => candidate.IsInSource) ?? location,
@@ -85,6 +76,22 @@ internal static class QueuePipeline
         return diagnostics.Count > 0
             ? Reject([.. diagnostics])
             : new(new(type.ToFullName(), ToArguments(handle), retry, failed is null ? null : ToArguments(failed)), default);
+    }
+
+    /// <summary>The declared type, if it implements the interface and this is the first declaration of it that can match.</summary>
+    internal static INamedTypeSymbol? FindType(
+        TypeDeclarationSyntax syntax, string contract, SemanticModel model, CancellationToken token)
+    {
+        // An abstract class can't be used by itself, but the types that derive from it can.
+        if (model.GetDeclaredSymbol(syntax, token) is not { IsAbstract: false } type
+            || !type.AllInterfaces.Any(candidate => candidate.ToDisplayString() == contract))
+        {
+            return null;
+        }
+
+        // Several parts of a partial type can match, so only the first one counts.
+        var first = type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(token)).First(IsCandidate);
+        return first == syntax ? type : null;
     }
 
     /// <summary>Looks in the type first, then in its base classes.</summary>
@@ -115,7 +122,7 @@ internal static class QueuePipeline
 
     private static JobResult Reject(params DiagnosticModel[] diagnostics) => new(null, new(diagnostics));
 
-    private static string? GetProblem(INamedTypeSymbol type, Compilation compilation)
+    internal static string? GetProblem(INamedTypeSymbol type, Compilation compilation)
     {
         for (var current = type; current is not null; current = current.ContainingType)
         {
@@ -160,7 +167,8 @@ internal static class QueuePipeline
         _ => null,
     };
 
-    private static string? GetParameterProblem(IParameterSymbol parameter)
+    /// <param name="valueProblem">What to say about a parameter that holds data rather than a service.</param>
+    internal static string? GetParameterProblem(IParameterSymbol parameter, string valueProblem)
     {
         if (parameter.RefKind != RefKind.None)
         {
@@ -174,7 +182,7 @@ internal static class QueuePipeline
 
         if (!parameter.Type.IsReferenceType || parameter.Type.SpecialType == SpecialType.System_String)
         {
-            return "it is not a service; store data the job needs in a property of the job";
+            return valueProblem;
         }
 
         if (IsExceptionType(parameter.Type))
@@ -189,7 +197,7 @@ internal static class QueuePipeline
             : null;
     }
 
-    private static EquatableArray<string> ToArguments(IMethodSymbol method) => new([.. method.Parameters.Select(ToArgument)]);
+    internal static EquatableArray<string> ToArguments(IMethodSymbol method) => new([.. method.Parameters.Select(ToArgument)]);
 
     private static string ToArgument(IParameterSymbol parameter)
     {

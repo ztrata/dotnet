@@ -62,7 +62,7 @@ jobs:
         env:
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          for id in Ztrata Ztrata.Abstractions Ztrata.Cli Ztrata.Data Ztrata.Inertia Ztrata.Templates; do
+          for id in Ztrata Ztrata.Abstractions Ztrata.Cli Ztrata.Data Ztrata.Data.Seeding Ztrata.Inertia Ztrata.Templates; do
             test -f "artifacts/$id.${TAG#v}.nupkg" || { echo "::error::$id ${TAG#v} was not packed"; exit 1; }
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -95,5 +95,4 @@ jobs:
       - name: Push
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        # Skipping duplicates makes it safe to re-run this job if a push fails part-way.
         run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

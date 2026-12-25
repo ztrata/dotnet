@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Description>Model factories and database seeders for Ztrata, with fake data from Bogus.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Bogus" />
+    <ProjectReference Include="..\Ztrata.Data\Ztrata.Data.csproj" />
+  </ItemGroup>
+</Project>

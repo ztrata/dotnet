@@ -224,6 +224,59 @@ Related models are left alone. `db.Remove(user)` is a soft delete too, but throw
 
 EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straight to the database: they don't set timestamps, and they really delete. Any query filters you add to a soft-deleted model need a name, as in `HasQueryFilter("Tenant", ...)`.
 
+### Factories and Seeders
+
+Add the `Ztrata.Data.Seeding` package to fill a database with fake data. A factory makes models, using [Bogus](https://github.com/bchavez/Bogus) for names, dates and so on. Create one with `ztrata make:factory User`, then fill in the model:
+
+```csharp
+using Bogus;
+using Ztrata.Data.Seeding;
+
+public class UserFactory : Factory<User>
+{
+    protected override User Define(Faker fake) => new() { Name = fake.Name.FullName() };
+
+    public UserFactory Deleted() => (UserFactory)With(user => user.DeletedAt = DateTime.UtcNow);
+}
+```
+
+`Make` and `MakeMany` only create models, while `CreateAsync` and `CreateManyAsync` also save them, along with every other change in the context:
+
+```csharp
+var user = new UserFactory().Make();
+var ada = await new UserFactory().With(u => u.Name = "Ada").CreateAsync(db);
+var deleted = await new UserFactory().Deleted().CreateManyAsync(db, 10);
+```
+
+`With` returns a changed copy, so a factory can be reused. Use `With((user, fake) => ...)` for more fake data, and `WithSeed(1)` to get the same data every time.
+
+A seeder decides what goes in the database. Like a job, it takes the services it needs:
+
+```csharp
+using Ztrata.Data.Seeding;
+
+[SeedOrder(1)] // After seeders without a number, which count as 0
+public class PostSeeder : IDatabaseSeeder
+{
+    public async Task SeedAsync(AppDb db, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.FirstAsync(cancellationToken);
+        await new PostFactory().With(post => post.UserId = user.Id).CreateManyAsync(db, 20, cancellationToken);
+    }
+}
+```
+
+```sh
+ztrata db:seed             # Every seeder
+ztrata db:seed PostSeeder  # Only this one
+```
+
+This builds your app and runs its `Program.cs`, but seeds the database instead of starting the server. The tables must already exist, and jobs that a seeder dispatches are not run. Seeders add to what is there, so running them twice adds everything twice. If one fails, what was saved before it stays.
+
+In Production, `db:seed` does nothing unless you pass `--force`. The environment comes from `launchSettings.json`, as with `dotnet run`.
+
+In tests, call `await app.Services.SeedDatabaseAsync()`.
+
 ## Inertia Pages
 
 Add the `Ztrata.Inertia` package to build pages with React, Vue or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. To start a new app, run `ztrata new MyApp --inertia`, which uses React. For another framework, add `vue` or `svelte` to the end. It has everything below already set up.
@@ -361,6 +414,8 @@ cd MyApp
 ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
+ztrata make:factory User                             # Factories/UserFactory.cs
+ztrata db:seed                                       # Runs your seeders
 ```
 
 There are two kinds of app:
@@ -374,6 +429,6 @@ They are also available as `dotnet new empty` and `dotnet new pages`, once you r
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 
-Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`.
+Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. The last two commands need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package.
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.
