@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ztrata\Ztrata.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Data\Ztrata.Data.csproj" />
+    <ProjectReference Include="..\..\src\Ztrata.Data.Seeding\Ztrata.Data.Seeding.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Generator\Ztrata.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

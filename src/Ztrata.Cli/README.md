@@ -30,8 +30,13 @@ Run these from anywhere inside the app's folder:
 ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
+ztrata make:factory User                             # Factories/UserFactory.cs
 ```
 
 Routes handle `GET` unless you pass `--methods`. Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`.
+
+## Fill the database
+
+With the [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding) package, `ztrata db:seed` runs the app's seeders. To run only some of them, add their class names. `make:factory` needs this package too.
 
 See the [full documentation](https://github.com/ztrata/dotnet#command-line).

@@ -60,6 +60,21 @@ public sealed class PackagesFixture : IAsyncLifetime
     /// <summary>Does the same in another folder.</summary>
     public async Task<string> RunInAsync(string folder, string program, params string[] arguments)
     {
+        var (exitCode, text) = await RunToEndAsync(folder, program, arguments);
+        Assert.True(exitCode == 0, $"'{program} {string.Join(' ', arguments)}' failed:\n{text}");
+        return text;
+    }
+
+    /// <summary>Runs a program that should fail, and returns its output.</summary>
+    public async Task<string> FailInAsync(string folder, string program, params string[] arguments)
+    {
+        var (exitCode, text) = await RunToEndAsync(folder, program, arguments);
+        Assert.True(exitCode != 0, $"'{program} {string.Join(' ', arguments)}' should have failed:\n{text}");
+        return text;
+    }
+
+    private async Task<(int ExitCode, string Text)> RunToEndAsync(string folder, string program, string[] arguments)
+    {
         using var process = StartIn(folder, program, arguments);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(Timeout);
@@ -70,9 +85,7 @@ public sealed class PackagesFixture : IAsyncLifetime
             var error = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
 
-            var text = await output + await error;
-            Assert.True(process.ExitCode == 0, $"'{program} {string.Join(' ', arguments)}' failed:\n{text}");
-            return text;
+            return (process.ExitCode, await output + await error);
         }
         finally
         {

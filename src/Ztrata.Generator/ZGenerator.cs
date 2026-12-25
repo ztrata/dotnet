@@ -12,15 +12,17 @@ public sealed class ZGenerator : IIncrementalGenerator
     {
         var serviceResults = ServicePipeline.Create(context);
         var jobResults = QueuePipeline.Create(context);
+        var seederResults = SeederPipeline.Create(context);
         var routeResults = RoutePipeline.Create(context);
 
-        var diagnostics = serviceResults.Combine(jobResults).Combine(routeResults).Select(static (results, _) =>
+        var diagnostics = serviceResults.Combine(jobResults).Combine(seederResults).Combine(routeResults).Select(static (results, _) =>
         {
-            var ((services, jobs), routes) = results;
+            var (((services, jobs), seeders), routes) = results;
             return new EquatableArray<DiagnosticModel>(
             [
                 .. services.Select(static result => result.Diagnostic).OfType<DiagnosticModel>(),
                 .. jobs.SelectMany(static result => result.Diagnostics),
+                .. seeders.SelectMany(static result => result.Diagnostics),
                 .. routes.Diagnostics,
             ]);
         });
@@ -37,19 +39,23 @@ public sealed class ZGenerator : IIncrementalGenerator
             [.. results.Select(static result => result.Service).OfType<ServiceModel>()]));
         var jobs = jobResults.Select(static (results, _) => new EquatableArray<JobModel>(
             [.. results.Select(static result => result.Job).OfType<JobModel>()]));
+        var seeders = seederResults.Select(static (results, _) => new EquatableArray<SeederModel>(
+            [.. results.Select(static result => result.Seeder).OfType<SeederModel>()]));
         var routes = routeResults.Select(static (results, _) => new EquatableArray<RouteModel>(
             [.. results.Routes.Select(static located => located.Route)]));
 
         // Generated code needs ASP.NET Core and the Ztrata package. RouteBinding is only there when both are.
         var canBootstrap = context.CompilationProvider.Select(static (compilation, _) =>
             compilation.GetTypeByMetadataName("Ztrata.Routing.RouteBinding") is not null);
+        var canSeed = context.CompilationProvider.Select(static (compilation, _) =>
+            compilation.GetTypeByMetadataName("Ztrata.Data.Seeding.SeederRegistration") is not null);
 
-        context.RegisterSourceOutput(services.Combine(jobs).Combine(routes).Combine(canBootstrap), static (output, input) =>
+        context.RegisterSourceOutput(services.Combine(jobs).Combine(seeders.Combine(canSeed)).Combine(routes).Combine(canBootstrap), static (output, input) =>
         {
-            var (((services, jobs), routes), canBootstrap) = input;
+            var ((((services, jobs), (seeders, canSeed)), routes), canBootstrap) = input;
             if (canBootstrap)
             {
-                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(services, jobs, routes.Any()));
+                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(services, jobs, canSeed ? seeders : null, routes.Any()));
             }
         });
 

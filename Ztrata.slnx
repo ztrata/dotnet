@@ -7,6 +7,7 @@
   <Folder Name="/src/">
     <Project Path="src/Ztrata.Abstractions/Ztrata.Abstractions.csproj" />
     <Project Path="src/Ztrata.Cli/Ztrata.Cli.csproj" />
+    <Project Path="src/Ztrata.Data.Seeding/Ztrata.Data.Seeding.csproj" />
     <Project Path="src/Ztrata.Data/Ztrata.Data.csproj" />
     <Project Path="src/Ztrata.Generator/Ztrata.Generator.csproj" />
     <Project Path="src/Ztrata.Inertia/Ztrata.Inertia.csproj" />

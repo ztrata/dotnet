@@ -60,4 +60,6 @@ public static class UserByKey
 }
 ```
 
+To fill the database with fake data, add [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding).
+
 See the [full documentation](https://github.com/ztrata/dotnet#database-models).
