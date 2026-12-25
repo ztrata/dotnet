@@ -1,0 +1,47 @@
+language: en-US
+
+reviews:
+  profile: chill
+  auto_review:
+    ignore_title_keywords:
+      - "chore(main): release"
+      - "chore: release main"
+
+  path_filters:
+    - "!CHANGELOG.md"
+    - "!**/*.verified.*"
+
+  pre_merge_checks:
+    title:
+      mode: warning
+      requirements: >-
+        The title must be a Conventional Commit message, such as "feat: add Inertia pages" or "fix(cli): ...",
+        with a "!" before the colon for breaking changes. release-please takes the next version and the changelog from it.
+
+  path_instructions:
+    - path: "**/*.cs"
+      instructions: |
+        - Projects that target both net10.0 and net11.0 must build and behave the same on each. Point out APIs that only exist in one.
+        - Public types that belong to Ztrata as a whole start with `Z`, such as `ZOptions`, not `Ztrata`.
+        - Comments and XML docs are short and in plain English. Don't ask for docs on members whose names say enough.
+
+    - path: "src/Ztrata.Generator/**"
+      instructions: |
+        This is an incremental source generator.
+        - Models that go through the pipeline must compare by value, and must not hold symbols, syntax nodes or compilations.
+        - The output must be the same on every OS and in every run: `\n` line endings and ordinal sorting.
+        - Generated code must use `global::` names, and work without reflection.
+
+    - path: "src/Ztrata.Templates/content/**"
+      instructions: |
+        These files are templates for new apps, used by `dotnet new` and `ztrata new`. `#if` lines and placeholder names are
+        filled in when an app is created. Keep the apps small, and don't suggest features that a new app doesn't need.
+
+    - path: "tests/**/*.cs"
+      instructions: |
+        - Test names have every word capitalised, with underscores between them, such as `Later_Visits_Are_Json`.
+        - Tests must pass on both Windows and Linux.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Actions are pinned to a full commit hash, with the version in a comment. Jobs get only the permissions they need.

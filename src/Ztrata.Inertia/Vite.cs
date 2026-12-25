@@ -75,11 +75,10 @@ internal sealed class Vite(IOptions<InertiaOptions> options, IWebHostEnvironment
             tags.Append(
                 $"""
                 <script type="module">
-                import RefreshRuntime from {JsonSerializer.Serialize($"{server}/@react-refresh")};
-                RefreshRuntime.injectIntoGlobalHook(window);
+                import {"{ injectIntoGlobalHook }"} from {JsonSerializer.Serialize($"{server}/@react-refresh")};
+                injectIntoGlobalHook(window);
                 window.$RefreshReg$ = () => {"{}"};
                 window.$RefreshSig$ = () => (type) => type;
-                window.__vite_plugin_react_preamble_installed__ = true;
                 </script>
 
                 """);

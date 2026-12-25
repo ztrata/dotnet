@@ -17,4 +17,22 @@ public class RootCommandTests
         Assert.Equal(0, exitCode);
         Assert.Contains("Ztrata CLI", output.ToString());
     }
+
+    [Fact]
+    public async Task New_Needs_A_Known_Inertia_Framework()
+    {
+        var folder = Directory.CreateTempSubdirectory("ztrata-").FullName;
+        try
+        {
+            var (exitCode, _, error) = await CliFixture.RunInAsync(folder, ["new", "MyApp", "--inertia", "angular"]);
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains("angular", error);
+            Assert.Empty(Directory.GetFileSystemEntries(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+    }
 }

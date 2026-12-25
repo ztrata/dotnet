@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Ztrata Contributors",
+  "classifications": ["Web", "Ztrata"],
+  "identity": "Ztrata.Templates.Pages",
+  "name": "Ztrata Pages",
+  "description": "An app with pages in React, Vue or Svelte, using Inertia and Vite.",
+  "shortName": "pages",
+  "sourceName": "ZtrataApp",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" },
+  "symbols": {
+    "inertia": {
+      "type": "parameter",
+      "datatype": "choice",
+      "displayName": "Inertia framework",
+      "description": "The frontend framework to write pages in.",
+      "defaultValue": "react",
+      "choices": [
+        { "choice": "react", "displayName": "React" },
+        { "choice": "vue", "displayName": "Vue" },
+        { "choice": "svelte", "displayName": "Svelte" }
+      ]
+    }
+  },
+  "sources": [
+    { "modifiers": [{ "exclude": ["frontends/**"] }] },
+    { "condition": "(inertia == \"react\")", "source": "./frontends/react/" },
+    { "condition": "(inertia == \"vue\")", "source": "./frontends/vue/" },
+    { "condition": "(inertia == \"svelte\")", "source": "./frontends/svelte/" }
+  ]
+}

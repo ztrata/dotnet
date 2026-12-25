@@ -8,20 +8,23 @@
     <ContentTargetFolders>content</ContentTargetFolders>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\ztrata\ZtrataApp.csproj" />
+    <TemplateProject Include="content\**\ZtrataApp.csproj" Exclude="content\**\bin\**;content\**\obj\**" />
+    <Content Include="content\**\*" Exclude="@(TemplateProject);content\**\bin\**;content\**\obj\**;content\**\node_modules\**;content\**\wwwroot\build\**" />
   </ItemGroup>
 
-  <Target Name="AddTemplateProject" BeforeTargets="_GetPackageFiles">
+  <Target Name="AddTemplateProject" BeforeTargets="_GetPackageFiles" Inputs="@(TemplateProject)" Outputs="%(TemplateProject.Identity).always">
     <PropertyGroup>
-      <TemplateProject>$(IntermediateOutputPath)ZtrataApp.csproj</TemplateProject>
+      <TemplateSource>%(TemplateProject.FullPath)</TemplateSource>
+      <TemplateOutput>$(IntermediateOutputPath)%(TemplateProject.RecursiveDir)ZtrataApp.csproj</TemplateOutput>
     </PropertyGroup>
-    <WriteLinesToFile File="$(TemplateProject)" Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/ztrata/ZtrataApp.csproj').Replace('ZTRATA_VERSION', '$(PackageVersion)'))" Overwrite="true" />
+    <WriteLinesToFile File="$(TemplateOutput)" Lines="$([System.IO.File]::ReadAllText('$(TemplateSource)').Replace('ZTRATA_VERSION', '$(PackageVersion)'))" Overwrite="true" />
     <ItemGroup>
-      <None Include="$(TemplateProject)" Pack="true" PackagePath="content/content/ztrata/ZtrataApp.csproj" />
+      <None Include="$(TemplateOutput)" Pack="true" PackagePath="content/content/%(TemplateProject.RecursiveDir)ZtrataApp.csproj" />
     </ItemGroup>
   </Target>
 </Project>

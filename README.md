@@ -11,7 +11,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
 - **Automatic Validation:** Put standard .NET validation attributes on a request body, and your handler only runs if it is valid.
 - **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
-- **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (Vue, React, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
+- **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (React, Vue, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
 ## Quick Start
@@ -226,17 +226,26 @@ EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straig
 
 ## Inertia Pages
 
-Add the `Ztrata.Inertia` package to build pages with Vue, React or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. Turn it on in `Program.cs`:
+Add the `Ztrata.Inertia` package to build pages with React, Vue or Svelte, without writing an API for them. It works with [Inertia](https://inertiajs.com) 3. To start a new app, run `ztrata new MyApp --inertia`, which uses React. For another framework, add `vue` or `svelte` to the end. It has everything below already set up.
+
+In an existing app, turn it on in `Program.cs`:
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
-builder.AddZtrata(options => options.UseInertia());
+builder.AddZtrata(options => options.UseInertia(inertia =>
+{
+    inertia.Vite.Entry = "Client/app.jsx";
+    inertia.Vite.ReactRefresh = true; // Updates pages as you edit them
+}));
 
 var app = builder.Build();
-app.UseStaticFiles(); // Serves the built frontend
 app.UseZtrata();
 app.Run();
 ```
+
+Vue and Svelte don't need those two options, just `options.UseInertia()`. Their entry file is `Client/app.js`.
+
+`UseInertia()` also serves the files in `wwwroot`, which is where the built frontend goes, so you don't need `app.UseStaticFiles()`. To change how files are served, such as their cache headers, configure `StaticFileOptions`.
 
 A route then responds with a component and its props:
 
@@ -261,15 +270,15 @@ Prop names follow your JSON settings, so `Users` is `users` in the component. Ev
 
 ### Frontend
 
-For Vue, run `npm install vue @inertiajs/vue3 vite @vitejs/plugin-vue` in the project's folder, with `"type": "module"` in `package.json`, and add two files:
+For React, run `npm install react react-dom @inertiajs/react vite @vitejs/plugin-react` in the project's folder, with `"type": "module"` in `package.json`, and add the two files below. For Vue or Svelte, copy the same files from a new app.
 
 ```js
 // vite.config.js
 import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
+import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ command }) => ({
-  plugins: [vue()],
+  plugins: [react()],
   base: command === 'build' ? '/build/' : '/',
   publicDir: false,
   server: { port: 5173, strictPort: true, origin: 'http://localhost:5173' },
@@ -277,33 +286,31 @@ export default defineConfig(({ command }) => ({
     outDir: 'wwwroot/build',
     emptyOutDir: true,
     manifest: 'manifest.json',
-    rolldownOptions: { input: 'Client/app.js' },
+    rolldownOptions: { input: 'Client/app.jsx' },
   },
 }))
 ```
 
-```js
-// Client/app.js
-import { createApp, h } from 'vue'
-import { createInertiaApp } from '@inertiajs/vue3'
+```jsx
+// Client/app.jsx
+import { createRoot } from 'react-dom/client'
+import { createInertiaApp } from '@inertiajs/react'
 
 createInertiaApp({
-  resolve: name => import.meta.glob('./Pages/**/*.vue')[`./Pages/${name}.vue`](),
-  setup({ el, App, props, plugin }) {
-    createApp({ render: () => h(App, props) }).use(plugin).mount(el)
+  resolve: name => import.meta.glob('./Pages/**/*.jsx')[`./Pages/${name}.jsx`](),
+  setup({ el, App, props }) {
+    createRoot(el).render(<App {...props} />)
   },
 })
 ```
 
-`Users/Index` is now `Client/Pages/Users/Index.vue`. In development, run `npx vite` next to `dotnet run`. To publish, run `npx vite build` first. Open pages reload by themselves after a new build.
+`Users/Index` is now `Client/Pages/Users/Index.jsx`. In development, run `npx vite` next to `dotnet run`, with `ASPNETCORE_ENVIRONMENT` set to `Development`, as `launchSettings.json` does in new apps. To publish, run `npx vite build` first. Open pages reload by themselves after a new build.
 
-Use the options for another entry file, or to write the HTML document yourself:
+To write the HTML document yourself, set `Document`:
 
 ```csharp
 builder.AddZtrata(options => options.UseInertia(inertia =>
 {
-    inertia.Vite.Entry = "Client/app.jsx";
-    inertia.Vite.ReactRefresh = true; // Only for React
     inertia.Document = view => $"""
         <!DOCTYPE html>
         <html lang="en">
@@ -355,6 +362,15 @@ ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
 ```
+
+There are two kinds of app:
+
+| Command | App |
+|---|---|
+| `ztrata new MyApp` | **Empty:** a single route, and nothing but `AddZtrata` and `UseZtrata`. |
+| `ztrata new MyApp --inertia` | **Pages:** [Inertia pages](#inertia-pages) in React, built with Vite. Add `vue` or `svelte` for another framework. Needs [Node.js](https://nodejs.org) 22.12 or later. |
+
+They are also available as `dotnet new empty` and `dotnet new pages`, once you run `dotnet new install Ztrata.Templates`.
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 

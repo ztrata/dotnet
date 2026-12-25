@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Ztrata.Packaging.Tests;
 
 public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixture>
@@ -7,14 +9,14 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
     [Theory]
     [InlineData("net10.0")]
     [InlineData("net11.0")]
-    public async Task App_Created_From_The_Template_Responds(string framework)
+    public async Task App_Created_From_The_Empty_Template_Responds(string framework)
     {
         var folder = $"demo-{framework}";
         var output = $"app-{framework}";
         var hive = Path.Combine(packages.Folder, $"hive-{framework}");
         var template = Path.Combine(packages.Folder, "packages", $"Ztrata.Templates.{packages.Version}.nupkg");
         await packages.RunAsync("dotnet", "new", "install", template, "--debug:custom-hive", hive);
-        await packages.RunAsync("dotnet", "new", "ztrata", "-n", "Demo", "-o", folder, "--debug:custom-hive", hive);
+        await packages.RunAsync("dotnet", "new", "empty", "-n", "Demo", "-o", folder, "--debug:custom-hive", hive);
 
         var projectFile = Path.Combine(packages.Folder, folder, "Demo.csproj");
         var project = await File.ReadAllTextAsync(projectFile, Token);
@@ -95,6 +97,46 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
                 using var response = await client.GetAsync(url, Token);
                 Assert.True(response.IsSuccessStatusCode, $"{url} returned {response.StatusCode}");
             }
+        }
+        finally
+        {
+            app.Kill(entireProcessTree: true);
+            await app.WaitForExitAsync(Token);
+        }
+    }
+
+    [Theory]
+    [InlineData("react", "jsx")]
+    [InlineData("vue", "vue", "vue")]
+    [InlineData("svelte", "svelte", "svelte")]
+    public async Task Cli_Creates_An_App_With_Pages_That_Can_Be_Published(string framework, string extension, params string[] option)
+    {
+        var (name, tools, published) = ($"My-{framework}", $"tools-{framework}", $"published-{framework}");
+        await packages.RunAsync("dotnet", "tool", "install", "Ztrata.Cli", "--version", packages.Version, "--tool-path", tools);
+        var output = await packages.RunAsync(Path.Combine(packages.Folder, tools, "ztrata"), ["new", name, "--inertia", .. option]);
+        Assert.Contains("npm run dev", output);
+
+        var project = Path.Combine(packages.Folder, name);
+        Assert.True(File.Exists(Path.Combine(project, ".gitignore")));
+        Assert.False(Directory.Exists(Path.Combine(project, "frontends")));
+        Assert.True(File.Exists(Path.Combine(project, "Client", "Pages", $"Home.{extension}")));
+        await packages.RunNpmAsync(project, "install", "--no-audit", "--no-fund");
+        await packages.RunNpmAsync(project, "run", "build");
+        await packages.RunAsync("dotnet", "publish", name, "-o", published, "-warnaserror");
+
+        var root = Path.Combine(packages.Folder, published);
+        Assert.False(File.Exists(Path.Combine(root, "package.json")));
+
+        using var app = packages.Start(
+            "dotnet", Path.Combine(published, $"{name}.dll"), "--urls", "http://127.0.0.1:0", "--contentRoot", root);
+        try
+        {
+            using var client = new HttpClient { BaseAddress = await ReadAddressAsync(app.StandardOutput) };
+            var html = await client.GetStringAsync("/", Token);
+            Assert.Contains("\"message\":\"Hello from Ztrata\"", html);
+
+            var script = Regex.Match(html, "src=\"(/build/[^\"]+)\"").Groups[1].Value;
+            Assert.Contains("Home", await client.GetStringAsync(script, Token));
         }
         finally
         {

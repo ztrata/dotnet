@@ -66,6 +66,17 @@ public sealed class InertiaTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Built_Files_Are_Served()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "build", "app-1.js"), "start()", Token);
+
+        var response = await _client.GetAsync("/build/app-1.js", Token);
+
+        Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("start()", await response.Content.ReadAsStringAsync(Token));
+    }
+
+    [Fact]
     public async Task Later_Visits_Are_Json()
     {
         var response = await SendAsync(HttpMethod.Get, "/items");

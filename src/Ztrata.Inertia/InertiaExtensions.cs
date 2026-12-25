@@ -8,7 +8,7 @@ namespace Microsoft.AspNetCore.Builder;
 
 public static class InertiaExtensions
 {
-    /// <summary>Lets routes respond with pages, using <see cref="Inertia.Render"/>.</summary>
+    /// <summary>Lets routes respond with pages, using <see cref="Inertia.Render"/>, and serves the files in <c>wwwroot</c>.</summary>
     public static ZOptions UseInertia(this ZOptions options, Action<InertiaOptions>? configure = null)
     {
         var services = options.Services;
@@ -22,7 +22,7 @@ public static class InertiaExtensions
             services.AddDataProtection();
             services.TryAddSingleton<Vite>();
             services.TryAddSingleton<ErrorCookie>();
-            options.AddMiddleware(static app => app.UseMiddleware<InertiaMiddleware>());
+            options.AddMiddleware(static app => app.UseStaticFiles().UseMiddleware<InertiaMiddleware>());
         }
 
         return options;
