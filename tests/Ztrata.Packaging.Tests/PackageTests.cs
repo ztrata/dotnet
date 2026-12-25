@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Ztrata.Packaging.Tests;
 
@@ -44,6 +46,23 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
             app.Kill(entireProcessTree: true);
             await app.WaitForExitAsync(Token);
         }
+    }
+
+    [Fact]
+    public void Every_Package_Has_A_Readme()
+    {
+        var files = Directory.GetFiles(Path.Combine(packages.Folder, "packages"), "*.nupkg");
+
+        Assert.NotEmpty(files);
+        Assert.All(files, static file =>
+        {
+            using var package = ZipFile.OpenRead(file);
+            using var nuspec = Assert.Single(package.Entries, static entry => entry.FullName.EndsWith(".nuspec")).Open();
+            var readme = XDocument.Load(nuspec).Descendants().SingleOrDefault(static element => element.Name.LocalName == "readme");
+
+            Assert.Equal("README.md", readme?.Value);
+            Assert.True(package.GetEntry("README.md") is { Length: > 0 });
+        });
     }
 
     [Fact]

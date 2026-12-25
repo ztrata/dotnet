@@ -1,0 +1,37 @@
+# Ztrata.Cli
+
+The command-line tool for [Ztrata](https://www.nuget.org/packages/Ztrata), a web framework built on ASP.NET Core. It creates apps, and adds routes, services and jobs to them.
+
+## Install
+
+```sh
+dotnet tool install --global Ztrata.Cli --prerelease
+```
+
+## Create an app
+
+```sh
+ztrata new MyApp
+cd MyApp
+dotnet run
+```
+
+For an app with [Inertia](https://inertiajs.com) pages, add `--inertia`. It uses React unless you add `vue` or `svelte`, and needs [Node.js](https://nodejs.org) 22.12 or later:
+
+```sh
+ztrata new MyApp --inertia vue
+```
+
+## Add to an app
+
+Run these from anywhere inside the app's folder:
+
+```sh
+ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
+ztrata make:service UserRepository                   # Services/UserRepository.cs
+ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
+```
+
+Routes handle `GET` unless you pass `--methods`. Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`.
+
+See the [full documentation](https://github.com/ztrata/dotnet#command-line).
