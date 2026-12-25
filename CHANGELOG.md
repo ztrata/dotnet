@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-preview.2](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.1...v0.1.0-preview.2) (2026-12-25)
+
+
+### Features
+
+* add Ztrata.Data.Seeding for model factories and database seeders ([#11](https://github.com/ztrata/dotnet/issues/11)) ([e7105eb](https://github.com/ztrata/dotnet/commit/e7105eb4dc347d668f5197f11779d59e19b682d1))
+
 ## [0.1.0-preview.1](https://github.com/ztrata/dotnet/compare/v0.0.1...v0.1.0-preview.1) (2026-12-25)
 
 
