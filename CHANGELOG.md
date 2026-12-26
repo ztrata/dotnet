@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-preview.3](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.2...v0.1.0-preview.3) (2026-12-26)
+
+
+### Features
+
+* Implement Kitchen sample with user management and refactor Inertia for TypeScript ([#15](https://github.com/ztrata/dotnet/issues/15)) ([d1ca49e](https://github.com/ztrata/dotnet/commit/d1ca49e621831a2265ce8674e932085948d9eb6c))
+
 ## [0.1.0-preview.2](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.1...v0.1.0-preview.2) (2026-12-25)
 
 
