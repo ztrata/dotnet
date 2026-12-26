@@ -58,7 +58,8 @@ public sealed class ViteOptions
 
     /// <summary>
     /// The address of Vite's dev server, which is used in development. By default, <c>dotnet watch</c> starts it for you,
-    /// and <c>dotnet run</c> uses built files unless it is already running. Set it to null to always use built files, as they are.
+    /// and <c>dotnet run</c> uses built files unless it is already running. An address must include Vite's <c>base</c>, if it has one.
+    /// Set it to null to always use built files, as they are.
     /// </summary>
     public string? DevServer { get; set; } = Auto;
 

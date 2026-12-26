@@ -413,7 +413,7 @@ If you start Vite yourself before the app, both commands use that one. To change
 |---|---|
 | `DevCommand` | The command that `dotnet watch` starts Vite with, such as `"pnpm dev"`. Set it to `null` to start Vite yourself. |
 | `BuildCommand` | The command that `dotnet run` builds the frontend with, such as `"pnpm build"`. Set it to `null` to build it yourself. |
-| `DevServer` | The address of a dev server that runs elsewhere, such as in a container. Set it to `null` to always use the built files, without building them. |
+| `DevServer` | The address of a dev server that runs elsewhere, such as in a container. Include Vite's `base` if you set one, such as `"http://localhost:5173/frontend/"`. Set it to `null` to always use the built files, without building them. |
 | `HotDataReload` | Set it to `false` to leave open pages alone when the app's code changes. |
 
 With `dotnet watch`, open pages update in two ways, and keep their state, such as a half-filled form:
@@ -422,6 +422,8 @@ With `dotnet watch`, open pages update in two ways, and keep their state, such a
 - **Hot Data Reload (HDR)** is for the server. When you edit a route, or a service it uses, the page fetches its props again. If the app has to restart, this happens once it is running again.
 
 HDR needs the plugin in `vite.bridge.ts`. If your app has an older copy, replace it with the one from a new app.
+
+If `launchBrowser` is `true` in `launchSettings.json`, `dotnet watch` can also reload the whole page after a restart, which loses its state. New apps don't set it. To open the browser and still keep the state, set `DOTNET_WATCH_SUPPRESS_BROWSER_REFRESH` to `1` in the terminal before you run `dotnet watch`. It has no effect in `launchSettings.json`.
 
 In tests with an in-memory server, such as `WebApplicationFactory`, Vite isn't started and nothing is built.
 

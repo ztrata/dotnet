@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ztrata.Inertia.Tests;
 
@@ -26,7 +27,9 @@ public sealed class HotDataReloadTests : IAsyncLifetime
         _vite.Run(async context =>
         {
             await _requests.Writer.WriteAsync($"{context.Request.Method} {context.Request.Path}");
-            context.Response.StatusCode = StatusCodes.Status204NoContent;
+            context.Response.StatusCode = context.Request.Path.StartsWithSegments("/missing")
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status204NoContent;
         });
         await _vite.StartAsync(Token);
     }
@@ -49,6 +52,25 @@ public sealed class HotDataReloadTests : IAsyncLifetime
         await app.StopAsync(Token);
         ApplyHotReload();
         await AssertNothingAsync();
+    }
+
+    [Fact]
+    public async Task Vite_Is_Told_Under_Its_Base()
+    {
+        await using var app = await StartAppAsync(static vite => vite.DevServer += "/frontend/");
+
+        Assert.Equal("POST /frontend/@ztrata/reload", await ReadAsync());
+    }
+
+    [Fact]
+    public async Task A_Failed_Response_Is_Logged()
+    {
+        var warnings = new WarningProvider();
+        await using var app = await StartAppAsync(static vite => vite.DevServer += "/missing", logger: warnings);
+
+        var warning = await warnings.Messages.Reader.ReadAsync(Token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Token);
+
+        Assert.Contains($"'{_vite.Urls.Single()}/missing/@ztrata/reload' responded with 404", warning);
     }
 
     [Fact]
@@ -102,13 +124,22 @@ public sealed class HotDataReloadTests : IAsyncLifetime
         handler.GetMethod("UpdateApplication", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.Invoke(null, [null]);
     }
 
-    private async Task<WebApplication> StartAppAsync(Action<ViteOptions>? configure = null, string environment = "Development")
+    private async Task<WebApplication> StartAppAsync(
+        Action<ViteOptions>? configure = null, string environment = "Development", ILoggerProvider? logger = null)
     {
-        var app = CreateServer(environment, builder => builder.AddZtrata(options => options.UseInertia(inertia =>
+        var app = CreateServer(environment, builder =>
         {
-            inertia.Vite.DevServer = _vite.Urls.Single();
-            configure?.Invoke(inertia.Vite);
-        })));
+            if (logger is not null)
+            {
+                builder.Logging.AddProvider(logger);
+            }
+
+            builder.AddZtrata(options => options.UseInertia(inertia =>
+            {
+                inertia.Vite.DevServer = _vite.Urls.Single();
+                configure?.Invoke(inertia.Vite);
+            }));
+        });
         app.UseZtrata();
         await app.StartAsync(Token);
         return app;
@@ -121,5 +152,30 @@ public sealed class HotDataReloadTests : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         configure?.Invoke(builder);
         return builder.Build();
+    }
+
+    private sealed class WarningProvider : ILoggerProvider, ILogger
+    {
+        public Channel<string> Messages { get; } = Channel.CreateUnbounded<string>();
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == "Ztrata.Inertia.DevServer" ? this : NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Messages.Writer.TryWrite(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }

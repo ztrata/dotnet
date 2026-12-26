@@ -22,9 +22,11 @@ export default function bridge(): Plugin {
       }
     },
     configureServer(server) {
+      const { base, root, server: options } = server.config
+
       // The app calls this after a hot reload, and once it is running again after a restart.
       let reload: NodeJS.Timeout | undefined
-      server.middlewares.use('/@ztrata/reload', (request, response) => {
+      server.middlewares.use(`${base}@ztrata/reload`, (request, response) => {
         if (request.method === 'POST') {
           clearTimeout(reload)
           reload = setTimeout(() => server.ws.send('ztrata:reload'), 100)
@@ -33,7 +35,6 @@ export default function bridge(): Plugin {
         response.end()
       })
 
-      const { root, server: options } = server.config
       const folder = join(root, 'node_modules', '.ztrata')
       const file = join(folder, 'vite.json')
       const wait = process.env.ZTRATA_STOP_AFTER
@@ -42,7 +43,7 @@ export default function bridge(): Plugin {
         const { port } = server.httpServer!.address() as AddressInfo
         options.origin ??= `${options.https ? 'https' : 'http'}://localhost:${port}`
         mkdirSync(folder, { recursive: true })
-        writeFileSync(file, JSON.stringify({ url: options.origin, pid: process.pid, stopsWithApp: Boolean(wait) }))
+        writeFileSync(file, JSON.stringify({ url: options.origin + base, pid: process.pid, stopsWithApp: Boolean(wait) }))
       })
 
       process.once('exit', () => {

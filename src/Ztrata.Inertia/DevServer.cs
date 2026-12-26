@@ -224,7 +224,15 @@ internal sealed class DevServer(
             var url = IsAutomatic ? await FindAsync(CancellationToken.None) : Options.DevServer!.TrimEnd('/');
             if (url is not null)
             {
-                using var response = await _client!.PostAsync($"{url}/@ztrata/reload", content: null);
+                var address = $"{url}/@ztrata/reload";
+                using var response = await _client!.PostAsync(address, content: null);
+                if (!response.IsSuccessStatusCode)
+                {
+                    logger.LogWarning(
+                        "Open pages could not be told to load their props again: '{Address}' responded with {StatusCode}. Update "
+                        + "'vite.bridge.ts' to the one from a new app. If 'inertia.Vite.DevServer' is set, it must include Vite's 'base'.",
+                        address, (int)response.StatusCode);
+                }
             }
         }
         catch (Exception exception)
