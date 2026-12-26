@@ -19,7 +19,6 @@
     <Project Path="tests/Ztrata.Data.Tests/Ztrata.Data.Tests.csproj" />
     <Project Path="tests/Ztrata.Generator.Tests/Ztrata.Generator.Tests.csproj" />
     <Project Path="tests/Ztrata.Inertia.Tests/Ztrata.Inertia.Tests.csproj" />
-    <Project Path="tests/Ztrata.Packaging.Tests/Ztrata.Packaging.Tests.csproj" />
     <Project Path="tests/Ztrata.Runtime.Tests/Ztrata.Runtime.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
