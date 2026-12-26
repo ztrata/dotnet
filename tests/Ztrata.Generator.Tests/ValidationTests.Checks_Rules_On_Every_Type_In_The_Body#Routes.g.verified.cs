@@ -6,14 +6,14 @@ namespace Ztrata.Generated
 {
     internal static class Routes
     {
-        public static void Map(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        public static void Map(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             Map0(app);
             Map1(app);
         }
 
         // Routes/Orders.cs
-        private static void Map0(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map0(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             var rules0 = new global::System.ComponentModel.DataAnnotations.ValidationAttribute[] { new global::System.ComponentModel.DataAnnotations.RangeAttribute((int)(1), (int)(100)) };
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
@@ -41,9 +41,9 @@ namespace Ztrata.Generated
         }
 
         // Routes/Orders.cs
-        private static void Map1(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map1(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
-            var isService0 = global::Ztrata.Routing.RouteBinding.IsService<global::App.Order>(app.Services);
+            var isService0 = global::Ztrata.Routing.RouteBinding.IsService<global::App.Order>(app.ServiceProvider);
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,
                 "/orders",

@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Ztrata.Routing;
 
 namespace Ztrata;
 
@@ -39,6 +42,7 @@ public static class Setup
 {
     public static void Add(WebApplicationBuilder builder, Action<ZOptions>? configure)
     {
+        builder.Services.TryAddSingleton<RouteUpdates>();
         if (configure is not null)
         {
             var options = new ZOptions(builder.Services);
@@ -54,4 +58,6 @@ public static class Setup
             options.Apply(app);
         }
     }
+
+    public static void MapRoutes(WebApplication app, Action<IEndpointRouteBuilder> map) => RouteDataSource.Add(app, map);
 }

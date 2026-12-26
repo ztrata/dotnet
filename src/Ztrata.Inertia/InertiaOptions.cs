@@ -58,7 +58,8 @@ public sealed class ViteOptions
 
     /// <summary>
     /// The address of Vite's dev server, which is used in development. By default, <c>dotnet watch</c> starts it for you,
-    /// and <c>dotnet run</c> uses built files unless it is already running. Set it to null to always use built files, as they are.
+    /// and <c>dotnet run</c> uses built files unless it is already running. An address must include Vite's <c>base</c>, if it has one.
+    /// Set it to null to always use built files, as they are.
     /// </summary>
     public string? DevServer { get; set; } = Auto;
 
@@ -70,6 +71,12 @@ public sealed class ViteOptions
     /// <c>dotnet run</c>. Set it to null to build it yourself.
     /// </summary>
     public string? BuildCommand { get; set; } = "npm run build";
+
+    /// <summary>
+    /// With <c>dotnet watch</c>, open pages load their props again when the app's code changes, and keep their state.
+    /// Set it to false to turn this off.
+    /// </summary>
+    public bool HotDataReload { get; set; } = true;
 
     /// <summary>Turn this on for React, which needs an extra script to refresh components in development.</summary>
     public bool ReactRefresh { get; set; }
