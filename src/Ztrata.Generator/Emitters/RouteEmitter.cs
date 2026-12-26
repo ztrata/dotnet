@@ -20,7 +20,7 @@ internal static class RouteEmitter
         source.Append("#pragma warning disable CS0612, CS0618, CS1998\n\n");
         source.Append("namespace Ztrata.Generated\n{\n");
         source.Append("    internal static class Routes\n    {\n");
-        source.Append("        public static void Map(global::Microsoft.AspNetCore.Builder.WebApplication app)\n        {\n");
+        source.Append("        public static void Map(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)\n        {\n");
         for (var index = 0; index < routes.Count; index++)
         {
             source.Append($"            Map{index}(app);\n");
@@ -44,7 +44,7 @@ internal static class RouteEmitter
 
         source.Append('\n');
         Line(2, $"// {route.File}");
-        Line(2, $"private static void Map{index}(global::Microsoft.AspNetCore.Builder.WebApplication app)");
+        Line(2, $"private static void Map{index}(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)");
         Line(2, "{");
 
         // Whether these are services is only known once the app is built.
@@ -53,7 +53,7 @@ internal static class RouteEmitter
         {
             if (parameters[i].Source == ParameterSource.ServiceOrBody)
             {
-                Line(3, $"var isService{i} = {Binding}.IsService<{parameters[i].ParsedType}>(app.Services);");
+                Line(3, $"var isService{i} = {Binding}.IsService<{parameters[i].ParsedType}>(app.ServiceProvider);");
                 bodyCandidates.Add($"isService{i}");
             }
             else if (parameters[i].Source == ParameterSource.Body)

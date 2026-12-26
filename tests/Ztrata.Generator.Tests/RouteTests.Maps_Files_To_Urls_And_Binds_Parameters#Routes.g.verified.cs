@@ -6,7 +6,7 @@ namespace Ztrata.Generated
 {
     internal static class Routes
     {
-        public static void Map(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        public static void Map(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             Map0(app);
             Map1(app);
@@ -16,7 +16,7 @@ namespace Ztrata.Generated
         }
 
         // Routes/Index.cs
-        private static void Map0(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map0(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,
@@ -29,7 +29,7 @@ namespace Ztrata.Generated
         }
 
         // Routes/Users/Index.cs
-        private static void Map1(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map1(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,
@@ -55,9 +55,9 @@ namespace Ztrata.Generated
         }
 
         // Routes/Users/Index.cs
-        private static void Map2(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map2(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
-            var isService0 = global::Ztrata.Routing.RouteBinding.IsService<global::App.Routes.Users.CreateUser>(app.Services);
+            var isService0 = global::Ztrata.Routing.RouteBinding.IsService<global::App.Routes.Users.CreateUser>(app.ServiceProvider);
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,
                 "/users",
@@ -86,7 +86,7 @@ namespace Ztrata.Generated
         }
 
         // Routes/Users/[UserId]/Posts/[Slug].cs
-        private static void Map3(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map3(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,
@@ -112,7 +112,7 @@ namespace Ztrata.Generated
         }
 
         // Routes/Users/[UserId]/Posts/[Slug].cs
-        private static void Map4(global::Microsoft.AspNetCore.Builder.WebApplication app)
+        private static void Map4(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
         {
             var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods(
                 app,

@@ -13,11 +13,11 @@ namespace Ztrata.Inertia;
 /// <summary>
 /// Prepares the frontend in development. With <c>dotnet watch</c> it starts Vite's dev server, and otherwise it builds the
 /// frontend before the app starts. The plugin in <c>vite.bridge.ts</c> writes the dev server's address to a file, since
-/// Vite takes another port if its own is in use.
+/// Vite takes another port if its own is in use. It also tells open pages to load their props again when the app's code changes.
 /// </summary>
 internal sealed class DevServer(
     IOptions<InertiaOptions> options, IWebHostEnvironment environment, IServer server, ILogger<DevServer> logger)
-    : IHostedLifecycleService
+    : IHostedLifecycleService, IDisposable
 {
     private const string DefaultUrl = "http://localhost:5173";
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
@@ -25,6 +25,7 @@ internal sealed class DevServer(
 
     private readonly SemaphoreSlim _lock = new(1);
     private Process? _process;
+    private HttpClient? _client;
     private bool _usesBuiltFiles;
 
     private ViteOptions Options => options.Value.Vite;
@@ -148,11 +149,28 @@ internal sealed class DevServer(
     /// <summary>Starts Vite with the app, so that it is ready by the first visit.</summary>
     public async Task StartedAsync(CancellationToken cancellationToken)
     {
-        if (!IsAutomatic || !IsVisited || !IsWatched)
+        if (!IsUsed || !IsVisited || !IsWatched)
         {
             return;
         }
 
+        if (Options.HotDataReload)
+        {
+            _client = CreateClient();
+            HotReload.Applied += ReloadPages;
+
+            // Pages can still be open from before 'dotnet watch' restarted the app.
+            ReloadPages();
+        }
+
+        if (IsAutomatic)
+        {
+            await StartViteAsync(cancellationToken);
+        }
+    }
+
+    private async Task StartViteAsync(CancellationToken cancellationToken)
+    {
         await _lock.WaitAsync(cancellationToken);
         try
         {
@@ -185,9 +203,45 @@ internal sealed class DevServer(
     public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Vite keeps running while the app restarts, and stops by itself if the app doesn't come back.</summary>
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        Dispose();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>An app can also be disposed without being stopped.</summary>
+    public void Dispose() => HotReload.Applied -= ReloadPages;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Doesn't wait for Vite, since that would hold up hot reload or the start of the app.</summary>
+    private void ReloadPages() => _ = ReloadPagesAsync();
+
+    private async Task ReloadPagesAsync()
+    {
+        try
+        {
+            var url = IsAutomatic ? await FindAsync(CancellationToken.None) : Options.DevServer!.TrimEnd('/');
+            if (url is not null)
+            {
+                using var response = await _client!.PostAsync($"{url}/@ztrata/reload", content: null);
+            }
+        }
+        catch (Exception exception)
+        {
+            // Without Vite there are no pages to update, and they can always be reloaded by hand.
+            logger.LogDebug(exception, "Open pages could not be told to load their props again.");
+        }
+    }
+
+    /// <summary>Only sends a signal without any data, so it doesn't matter that Vite's certificate is often self-signed.</summary>
+    private static HttpClient CreateClient() => new(new HttpClientHandler
+    {
+        ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(5),
+    };
 
     private bool HasPackageFile => File.Exists(Path.Combine(Root, "package.json"));
 

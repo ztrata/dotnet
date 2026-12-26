@@ -22,7 +22,7 @@ namespace Microsoft.AspNetCore.Builder
         public static WebApplication UseZtrata(this WebApplication app)
         {
             global::Ztrata.Setup.Use(app);
-            global::Ztrata.Generated.Routes.Map(app);
+            global::Ztrata.Setup.MapRoutes(app, global::Ztrata.Generated.Routes.Map);
             return app;
         }
     }

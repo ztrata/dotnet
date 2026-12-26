@@ -66,7 +66,7 @@ internal static class ZBootstrapperEmitter
         source.Append("            global::Ztrata.Setup.Use(app);\n");
         if (hasRoutes)
         {
-            source.Append("            global::Ztrata.Generated.Routes.Map(app);\n");
+            source.Append("            global::Ztrata.Setup.MapRoutes(app, global::Ztrata.Generated.Routes.Map);\n");
         }
 
         source.Append("            return app;\n        }\n");

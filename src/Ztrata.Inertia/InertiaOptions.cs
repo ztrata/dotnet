@@ -71,6 +71,12 @@ public sealed class ViteOptions
     /// </summary>
     public string? BuildCommand { get; set; } = "npm run build";
 
+    /// <summary>
+    /// With <c>dotnet watch</c>, open pages load their props again when the app's code changes, and keep their state.
+    /// Set it to false to turn this off.
+    /// </summary>
+    public bool HotDataReload { get; set; } = true;
+
     /// <summary>Turn this on for React, which needs an extra script to refresh components in development.</summary>
     public bool ReactRefresh { get; set; }
 }
