@@ -71,7 +71,7 @@ internal sealed class NewCommand : ZCommand
             Created {name}. To start it:
 
               cd {name}
-              {(hasPages ? "npm install\n  npm run dev\n\nThen, in another terminal in the same folder:\n\n  dotnet run" : "dotnet run")}
+              {(hasPages ? "npm install\n  dotnet watch" : "dotnet run")}
             """);
     }
 

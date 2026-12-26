@@ -1,5 +1,5 @@
-<script>
-  let { message } = $props()
+<script lang="ts">
+  let { message }: { message: string } = $props()
 </script>
 
 <svelte:head>
@@ -8,7 +8,7 @@
 
 <main>
   <h1>{message}</h1>
-  <p>Edit <code>Client/Pages/Home.svelte</code> to change this page.</p>
+  <p>Edit <code>Resources/pages/home.svelte</code> to change this page.</p>
 </main>
 
 <style>

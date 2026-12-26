@@ -48,13 +48,28 @@ public sealed class InertiaOptions
 public sealed class ViteOptions
 {
     /// <summary>The script that starts the frontend, relative to the folder with Vite's configuration.</summary>
-    public string Entry { get; set; } = "Client/app.js";
+    public string Entry { get; set; } = "Resources/app.ts";
 
     /// <summary>The folder in <c>wwwroot</c> that Vite builds to. It must contain a <c>manifest.json</c>.</summary>
     public string BuildPath { get; set; } = "build";
 
-    /// <summary>The address of Vite's dev server, which is used in development. Set it to null to always use built files.</summary>
-    public string? DevServer { get; set; } = "http://localhost:5173";
+    /// <summary>The value of <see cref="DevServer"/> that finds the dev server by itself.</summary>
+    public const string Auto = "auto";
+
+    /// <summary>
+    /// The address of Vite's dev server, which is used in development. By default, <c>dotnet watch</c> starts it for you,
+    /// and <c>dotnet run</c> uses built files unless it is already running. Set it to null to always use built files, as they are.
+    /// </summary>
+    public string? DevServer { get; set; } = Auto;
+
+    /// <summary>The command that <c>dotnet watch</c> starts Vite with, if it isn't running yet. Set it to null to start Vite yourself.</summary>
+    public string? DevCommand { get; set; } = "npm run dev";
+
+    /// <summary>
+    /// The command that builds the frontend before the app starts in development, when the dev server isn't used, such as with
+    /// <c>dotnet run</c>. Set it to null to build it yourself.
+    /// </summary>
+    public string? BuildCommand { get; set; } = "npm run build";
 
     /// <summary>Turn this on for React, which needs an extra script to refresh components in development.</summary>
     public bool ReactRefresh { get; set; }

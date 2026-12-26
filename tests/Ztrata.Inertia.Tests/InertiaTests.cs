@@ -243,7 +243,7 @@ public sealed class InertiaTests : IAsyncLifetime
         var html = await app.GetTestClient().GetStringAsync("/items", Token);
 
         Assert.Contains("http://localhost:5173/@vite/client", html);
-        Assert.Contains("http://localhost:5173/Client/app.js", html);
+        Assert.Contains("http://localhost:5173/Resources/app.ts", html);
         Assert.Contains("window.$RefreshReg$ = () => {};", html);
         Assert.DoesNotContain("/build/", html);
     }
@@ -303,8 +303,8 @@ public sealed class InertiaTests : IAsyncLifetime
         File.WriteAllText(path,
             $$"""
             {
-              "Client/app.js": { "file": "{{file}}", "isEntry": true, "imports": ["_shared.js"], "css": ["app.css"] },
-              "_shared.js": { "file": "shared.js", "css": ["shared.css"], "imports": ["Client/app.js"] }
+              "Resources/app.ts": { "file": "{{file}}", "isEntry": true, "imports": ["_shared.js"], "css": ["app.css"] },
+              "_shared.js": { "file": "shared.js", "css": ["shared.css"], "imports": ["Resources/app.ts"] }
             }
             """);
         File.SetLastWriteTimeUtc(path, modified);

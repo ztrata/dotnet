@@ -1,4 +1,8 @@
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -211,7 +215,7 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
     }
 
     [Theory]
-    [InlineData("react", "jsx")]
+    [InlineData("react", "tsx")]
     [InlineData("vue", "vue", "vue")]
     [InlineData("svelte", "svelte", "svelte")]
     public async Task Cli_Creates_An_App_With_Pages_That_Can_Be_Published(string framework, string extension, params string[] option)
@@ -219,18 +223,26 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
         var (name, tools, published) = ($"My-{framework}", $"tools-{framework}", $"published-{framework}");
         await packages.RunAsync("dotnet", "tool", "install", "Ztrata.Cli", "--version", packages.Version, "--tool-path", tools);
         var output = await packages.RunAsync(Path.Combine(packages.Folder, tools, "ztrata"), ["new", name, "--inertia", .. option]);
-        Assert.Contains("npm run dev", output);
+        Assert.Contains("dotnet watch", output);
 
         var project = Path.Combine(packages.Folder, name);
         Assert.True(File.Exists(Path.Combine(project, ".gitignore")));
         Assert.False(Directory.Exists(Path.Combine(project, "frontends")));
-        Assert.True(File.Exists(Path.Combine(project, "Client", "Pages", $"Home.{extension}")));
+        // Compares names exactly, since Windows would also find a file whose casing is wrong.
+        var resources = Path.Combine(project, "Resources");
+        var files = Directory.GetFiles(resources, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(resources, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal([framework == "react" ? "app.tsx" : "app.ts", $"pages/home.{extension}"], files);
         await packages.RunNpmAsync(project, "install", "--no-audit", "--no-fund");
-        await packages.RunNpmAsync(project, "run", "build");
+        await packages.RunNpmAsync(project, "run", "typecheck");
+        await AssertRunBuildsTheFrontendAsync(project);
+        await AssertWatchStartsViteAsync(project);
         await packages.RunAsync("dotnet", "publish", name, "-o", published, "-warnaserror");
 
         var root = Path.Combine(packages.Folder, published);
         Assert.False(File.Exists(Path.Combine(root, "package.json")));
+        Assert.False(File.Exists(Path.Combine(root, "tsconfig.json")));
 
         using var app = packages.Start(
             "dotnet", Path.Combine(published, $"{name}.dll"), "--urls", "http://127.0.0.1:0", "--contentRoot", root);
@@ -241,12 +253,72 @@ public class PackageTests(PackagesFixture packages) : IClassFixture<PackagesFixt
             Assert.Contains("\"message\":\"Hello from Ztrata\"", html);
 
             var script = Regex.Match(html, "src=\"(/build/[^\"]+)\"").Groups[1].Value;
-            Assert.Contains("Home", await client.GetStringAsync(script, Token));
+            Assert.Contains("home", await client.GetStringAsync(script, Token));
         }
         finally
         {
             app.Kill(entireProcessTree: true);
             await app.WaitForExitAsync(Token);
+        }
+    }
+
+    private async Task AssertRunBuildsTheFrontendAsync(string project)
+    {
+        Assert.False(Directory.Exists(Path.Combine(project, "wwwroot", "build")));
+
+        using var run = packages.StartIn(project, "dotnet", "run", "--", "--urls", "http://127.0.0.1:0");
+        try
+        {
+            using var client = new HttpClient { BaseAddress = await ReadAddressAsync(run.StandardOutput) };
+            var html = await client.GetStringAsync("/", Token);
+            var script = Regex.Match(html, "src=\"(/build/[^\"]+)\"").Groups[1].Value;
+            Assert.Contains("home", await client.GetStringAsync(script, Token));
+            Assert.False(File.Exists(Path.Combine(project, "node_modules", ".ztrata", "vite.json")));
+        }
+        finally
+        {
+            run.Kill(entireProcessTree: true);
+            await run.WaitForExitAsync(Token);
+        }
+    }
+
+    /// <summary>Watches an app while Vite's own port is taken, and then lets the app crash.</summary>
+    private async Task AssertWatchStartsViteAsync(string project)
+    {
+        using var blocker = new TcpListener(IPAddress.IPv6Any, 5173) { Server = { DualMode = true } };
+        try
+        {
+            blocker.Start();
+        }
+        catch (SocketException)
+        {
+            // Something else already uses the port, which does the same.
+        }
+
+        using var run = packages.StartIn(project, "dotnet", "watch", "--non-interactive", "run", "--", "--urls", "http://127.0.0.1:0");
+        try
+        {
+            using var client = new HttpClient { BaseAddress = await ReadAddressAsync(run.StandardOutput) };
+            var html = await client.GetStringAsync("/", Token);
+            var scripts = Regex.Matches(html, "type=\"module\" src=\"([^\"]+)\"").Select(match => new Uri(match.Groups[1].Value)).ToList();
+            Assert.Equal(2, scripts.Count);
+            foreach (var script in scripts)
+            {
+                Assert.NotEqual(5173, script.Port);
+                Assert.NotEmpty(await client.GetStringAsync(script, Token));
+            }
+
+            var state = Path.Combine(project, "node_modules", ".ztrata");
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(state, "vite.json"), Token));
+            using var vite = Process.GetProcessById(json.RootElement.GetProperty("pid").GetInt32());
+            using var app = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(Path.Combine(state, "app.pid"), Token)));
+            app.Kill();
+            await vite.WaitForExitAsync(Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        }
+        finally
+        {
+            run.Kill(entireProcessTree: true);
+            await run.WaitForExitAsync(Token);
         }
     }
 
