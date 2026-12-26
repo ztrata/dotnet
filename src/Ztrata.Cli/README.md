@@ -20,6 +20,9 @@ For an app with [Inertia](https://inertiajs.com) pages, add `--inertia`. It uses
 
 ```sh
 ztrata new MyApp --inertia vue
+cd MyApp
+npm install
+dotnet watch
 ```
 
 ## Add to an app

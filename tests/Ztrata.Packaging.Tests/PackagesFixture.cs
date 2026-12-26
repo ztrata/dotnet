@@ -103,7 +103,8 @@ public sealed class PackagesFixture : IAsyncLifetime
 
     public Process Start(string program, params string[] arguments) => StartIn(Folder, program, arguments);
 
-    private Process StartIn(string folder, string program, string[] arguments)
+    /// <summary>Does the same in another folder.</summary>
+    public Process StartIn(string folder, string program, params string[] arguments)
     {
         var start = new ProcessStartInfo(program, arguments)
         {

@@ -52,7 +52,7 @@ public sealed class InertiaResult : IResult
         var json = Encoding.UTF8.GetString(page.Span).Replace("<", "\\u003C");
         var html = options.Document(new InertiaView(
             context,
-            vite.GetTags(context),
+            await vite.GetTagsAsync(context),
             $"""<div id="app"></div><script data-page="app" type="application/json">{json}</script>"""));
 
         errorCookie.Clear(context);

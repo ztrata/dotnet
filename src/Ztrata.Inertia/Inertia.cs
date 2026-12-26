@@ -4,7 +4,7 @@ namespace Ztrata.Inertia;
 public static class Inertia
 {
     /// <summary>Shows a page.</summary>
-    /// <param name="component">The name of the component, as your frontend looks it up, such as <c>Users/Index</c>.</param>
+    /// <param name="component">The name of the component, as your frontend looks it up, such as <c>users/index</c>.</param>
     /// <param name="props">An object or a dictionary with the component's props.</param>
     public static InertiaResult Render(string component, object? props = null)
     {

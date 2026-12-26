@@ -2,7 +2,7 @@ var builder = WebApplication.CreateBuilder(args);
 #if (inertia == "react")
 builder.AddZtrata(options => options.UseInertia(inertia =>
 {
-    inertia.Vite.Entry = "Client/app.jsx";
+    inertia.Vite.Entry = "Resources/app.tsx";
     inertia.Vite.ReactRefresh = true;
 }));
 #else

@@ -60,6 +60,20 @@ public static class UserByKey
 }
 ```
 
+## Relationships
+
+Put `[BelongsTo<T>]` on the key of another model to add a foreign key, without a navigation property or `OnModelCreating`:
+
+```csharp
+public class Post : Model<Post>
+{
+    [BelongsTo<User>]
+    public int UserId { get; set; }
+}
+```
+
+In `Routes/Users/[User]/Posts/[Post].cs`, another user's post is then a 404.
+
 To fill the database with fake data, add [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding).
 
 See the [full documentation](https://github.com/ztrata/dotnet#database-models).

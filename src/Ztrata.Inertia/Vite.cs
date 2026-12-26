@@ -4,13 +4,12 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Ztrata.Inertia;
 
 /// <summary>Finds the frontend's files: on Vite's dev server in development, and otherwise in its manifest.</summary>
-internal sealed class Vite(IOptions<InertiaOptions> options, IWebHostEnvironment environment)
+internal sealed class Vite(IOptions<InertiaOptions> options, IWebHostEnvironment environment, DevServer devServer)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -18,17 +17,15 @@ internal sealed class Vite(IOptions<InertiaOptions> options, IWebHostEnvironment
 
     private ViteOptions Options => options.Value.Vite;
 
-    private string? DevServer => environment.IsDevelopment() ? Options.DevServer?.TrimEnd('/') : null;
-
     private string BuildPath => Options.BuildPath.Trim('/');
 
-    public string GetVersion() => options.Value.Version ?? (DevServer is null ? ReadManifest()?.Version : null) ?? "";
+    public string GetVersion() => options.Value.Version ?? (devServer.IsUsed ? null : ReadManifest()?.Version) ?? "";
 
-    public string GetTags(HttpContext context)
+    public async Task<string> GetTagsAsync(HttpContext context)
     {
-        if (DevServer is { } server)
+        if (devServer.IsUsed)
         {
-            return GetDevTags(server);
+            return GetDevTags(await devServer.GetUrlAsync(context.RequestAborted));
         }
 
         var path = $"{BuildPath}/manifest.json";

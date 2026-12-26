@@ -25,6 +25,7 @@
   },
   "sources": [
     { "modifiers": [{ "exclude": ["frontends/**"] }] },
+    { "source": "./frontends/shared/" },
     { "condition": "(inertia == \"react\")", "source": "./frontends/react/" },
     { "condition": "(inertia == \"vue\")", "source": "./frontends/vue/" },
     { "condition": "(inertia == \"svelte\")", "source": "./frontends/svelte/" }

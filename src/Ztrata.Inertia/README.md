@@ -22,7 +22,7 @@ Turn it on in `Program.cs`:
 builder.AddZtrata(options => options.UseInertia(inertia =>
 {
     // Only for React. Vue and Svelte just need options.UseInertia().
-    inertia.Vite.Entry = "Client/app.jsx";
+    inertia.Vite.Entry = "Resources/app.tsx";
     inertia.Vite.ReactRefresh = true;
 }));
 ```
@@ -38,11 +38,11 @@ using Ztrata.Inertia;
 public static class UsersIndex
 {
     public static async Task<InertiaResult> Get(IUserRepository users) =>
-        Inertia.Render("Users/Index", new { Users = await users.AllAsync() });
+        Inertia.Render("users/index", new { Users = await users.AllAsync() });
 }
 ```
 
-This shows the component in `Client/Pages/Users/Index.jsx`. Everything in the props is visible in the browser, so leave out anything private.
+This shows the component in `Resources/pages/users/index.tsx`. Everything in the props is visible in the browser, so leave out anything private.
 
 Validation errors are sent back to Inertia's forms, and props can be deferred, optional or shared between pages.
 

@@ -21,6 +21,8 @@ public static class InertiaExtensions
         {
             services.AddDataProtection();
             services.TryAddSingleton<Vite>();
+            services.TryAddSingleton<DevServer>();
+            services.AddHostedService(static provider => provider.GetRequiredService<DevServer>());
             services.TryAddSingleton<ErrorCookie>();
             options.AddMiddleware(static app => app.UseStaticFiles().UseMiddleware<InertiaMiddleware>());
         }

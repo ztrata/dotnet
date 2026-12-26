@@ -186,6 +186,24 @@ await user.DeleteAsync(db);
 
 `SaveAsync` and `DeleteAsync` save every change in the context, just like `SaveChangesAsync`.
 
+### Relationships
+
+Put `[BelongsTo<T>]` on a property that holds the key of another model:
+
+```csharp
+public class Post : Model<Post>
+{
+    [BelongsTo<User>]
+    public int UserId { get; set; }
+
+    public required string Title { get; set; }
+}
+```
+
+This adds a foreign key to the database, without a navigation property or any code in `OnModelCreating`. Use `int?` if a post can exist without a user. Both models must be in the `DbContext`.
+
+Navigation properties and `OnModelCreating` work as usual too. If you configure the same key in `OnModelCreating`, that is used instead.
+
 ### Models in Routes
 
 Name a route file after a parameter that is a model, and Ztrata loads it by its key. If there is no such model, the response is a 404 and your handler isn't called:
@@ -287,7 +305,7 @@ In an existing app, turn it on in `Program.cs`:
 var builder = WebApplication.CreateBuilder(args);
 builder.AddZtrata(options => options.UseInertia(inertia =>
 {
-    inertia.Vite.Entry = "Client/app.jsx";
+    inertia.Vite.Entry = "Resources/app.tsx";
     inertia.Vite.ReactRefresh = true; // Updates pages as you edit them
 }));
 
@@ -296,7 +314,7 @@ app.UseZtrata();
 app.Run();
 ```
 
-Vue and Svelte don't need those two options, just `options.UseInertia()`. Their entry file is `Client/app.js`.
+Vue and Svelte don't need those two options, just `options.UseInertia()`. Their entry file is `Resources/app.ts`.
 
 `UseInertia()` also serves the files in `wwwroot`, which is where the built frontend goes, so you don't need `app.UseStaticFiles()`. To change how files are served, such as their cache headers, configure `StaticFileOptions`.
 
@@ -309,7 +327,7 @@ using Ztrata.Inertia;
 public static class UsersIndex
 {
     public static async Task<InertiaResult> Get(IUserRepository users) =>
-        Inertia.Render("Users/Index", new { Users = await users.AllAsync() });
+        Inertia.Render("users/index", new { Users = await users.AllAsync() });
 
     public static async Task<IResult> Post(CreateUser body, IUserRepository users)
     {
@@ -323,41 +341,79 @@ Prop names follow your JSON settings, so `Users` is `users` in the component. Ev
 
 ### Frontend
 
-For React, run `npm install react react-dom @inertiajs/react vite @vitejs/plugin-react` in the project's folder, with `"type": "module"` in `package.json`, and add the two files below. For Vue or Svelte, copy the same files from a new app.
+For React, run `npm install react react-dom @inertiajs/react` and `npm install -D vite @vitejs/plugin-react typescript @types/node @types/react @types/react-dom` in the project's folder, with `"type": "module"` in `package.json`, and `"dev": "vite"` in its `scripts`. Copy `vite.bridge.ts` from a new app, and add the three files below. For Vue or Svelte, copy all of these from a new app.
 
-```js
-// vite.config.js
+```ts
+// vite.config.ts
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import bridge from './vite.bridge.ts'
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), bridge()],
   base: command === 'build' ? '/build/' : '/',
   publicDir: false,
-  server: { port: 5173, strictPort: true, origin: 'http://localhost:5173' },
   build: {
     outDir: 'wwwroot/build',
     emptyOutDir: true,
     manifest: 'manifest.json',
-    rolldownOptions: { input: 'Client/app.jsx' },
+    rolldownOptions: { input: 'Resources/app.tsx' },
   },
 }))
 ```
 
-```jsx
-// Client/app.jsx
+```tsx
+// Resources/app.tsx
 import { createRoot } from 'react-dom/client'
-import { createInertiaApp } from '@inertiajs/react'
+import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react'
 
 createInertiaApp({
-  resolve: name => import.meta.glob('./Pages/**/*.jsx')[`./Pages/${name}.jsx`](),
+  resolve: name => import.meta.glob<ResolvedComponent>('./pages/**/*.tsx')[`./pages/${name}.tsx`](),
   setup({ el, App, props }) {
     createRoot(el).render(<App {...props} />)
   },
 })
 ```
 
-`Users/Index` is now `Client/Pages/Users/Index.jsx`. In development, run `npx vite` next to `dotnet run`, with `ASPNETCORE_ENVIRONMENT` set to `Development`, as `launchSettings.json` does in new apps. To publish, run `npx vite build` first. Open pages reload by themselves after a new build.
+```jsonc
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client", "node"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["Resources", "vite.config.ts"]
+}
+```
+
+`users/index` is now `Resources/pages/users/index.tsx`. Use kebab-case for the files and folders in `Resources`, such as `pages/users/edit-profile.tsx`, and the same names in `Inertia.Render`. Vite doesn't check types, so run `npx tsc` to do that, or `npm run typecheck` in a new app. To publish, run `npx vite build` first. Open pages reload by themselves after a new build.
+
+In development, there are two ways to start the app:
+
+- `dotnet watch` starts Vite with `npm run dev`, so pages update as you edit them. Vite keeps running while the app restarts, and stops within 30 seconds of the app if it doesn't come back.
+- `dotnet run` builds the frontend with `npm run build`, and then starts the app with the built files. If the build fails, the app doesn't start.
+
+This needs `ASPNETCORE_ENVIRONMENT` to be `Development`, as `launchSettings.json` does in new apps. If Vite's port is in use, it takes the next one, and the plugin in `vite.bridge.ts` tells the app. If Vite can't start, the page says why.
+
+If you start Vite yourself before the app, both commands use that one. To change what happens, set these in `inertia.Vite`:
+
+| Option | |
+|---|---|
+| `DevCommand` | The command that `dotnet watch` starts Vite with, such as `"pnpm dev"`. Set it to `null` to start Vite yourself. |
+| `BuildCommand` | The command that `dotnet run` builds the frontend with, such as `"pnpm build"`. Set it to `null` to build it yourself. |
+| `DevServer` | The address of a dev server that runs elsewhere, such as in a container. Set it to `null` to always use the built files, without building them. |
+
+In tests with an in-memory server, such as `WebApplicationFactory`, Vite isn't started and nothing is built.
 
 To write the HTML document yourself, set `Document`:
 
@@ -392,7 +448,7 @@ builder.AddZtrata(options => options.UseInertia(inertia =>
 ```
 
 ```csharp
-Inertia.Render("Users/Index", new
+Inertia.Render("users/index", new
 {
     Users = await users.AllAsync(),
     Stats = Inertia.Defer(() => users.CountByMonthAsync()), // Loaded once the page is showing
@@ -423,7 +479,7 @@ There are two kinds of app:
 | Command | App |
 |---|---|
 | `ztrata new MyApp` | **Empty:** a single route, and nothing but `AddZtrata` and `UseZtrata`. |
-| `ztrata new MyApp --inertia` | **Pages:** [Inertia pages](#inertia-pages) in React, built with Vite. Add `vue` or `svelte` for another framework. Needs [Node.js](https://nodejs.org) 22.12 or later. |
+| `ztrata new MyApp --inertia` | **Pages:** [Inertia pages](#inertia-pages) in React and TypeScript, built with Vite. Add `vue` or `svelte` for another framework. Needs [Node.js](https://nodejs.org) 22.12 or later. |
 
 They are also available as `dotnet new empty` and `dotnet new pages`, once you run `dotnet new install Ztrata.Templates`.
 
