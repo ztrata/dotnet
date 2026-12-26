@@ -11,7 +11,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Only needed to build the frontend, so not published. -->
     <Content Remove="package*.json;tsconfig*.json" />
   </ItemGroup>
 </Project>

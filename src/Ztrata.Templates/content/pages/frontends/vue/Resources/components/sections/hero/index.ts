@@ -1,0 +1,10 @@
+export { default as Hero } from "./hero.vue";
+export { default as HeroHeader } from "./hero-header.vue";
+export { default as HeroTitle } from "./hero-title.vue";
+export { default as HeroDescription } from "./hero-description.vue";
+export { default as HeroBody } from "./hero-body.vue";
+export { default as HeroActions } from "./hero-actions.vue";
+export { default as HeroMedia } from "./hero-media.vue";
+export { default as HeroFooter } from "./hero-footer.vue";
+export { default as HeroBackground } from "./hero-background.vue";
+export type * from "./types";

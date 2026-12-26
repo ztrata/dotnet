@@ -10,8 +10,10 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@/*": ["./Resources/*"]
+    }
   },
-  "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }],
-  "include": ["Resources", "vite.config.ts"]
+  "include": ["Resources", "Resources/**/*.vue", "vite.config.ts"]
 }
