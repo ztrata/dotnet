@@ -324,6 +324,8 @@ ztrata db:seed PostSeeder  # Only this one
 
 This builds your app and runs its `Program.cs`, but seeds the database instead of starting the server. The tables must already exist, and jobs that a seeder dispatches are not run. Seeders add to what is there, so running them twice adds everything twice. If one fails, what was saved before it stays.
 
+If your project has more than one target framework, the latest is used. To choose another, add `--framework net10.0`.
+
 In Production, `db:seed` does nothing unless you pass `--force`. The environment comes from `launchSettings.json`, as with `dotnet run`.
 
 In tests, call `await app.Services.SeedDatabaseAsync()`.

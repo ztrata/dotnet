@@ -13,4 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ztrata.Cli\Ztrata.Cli.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ztrata.Data.Tests\Ztrata.Data.Tests.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 </Project>
