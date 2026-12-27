@@ -18,7 +18,7 @@ internal abstract class AppCommand : ZCommand
     private readonly Option<bool>? _force;
     private readonly Option<string?> _framework = new("--framework", "-f")
     {
-        Description = "The target framework to use, such as net10.0 (the latest one in the project if left out)",
+        Description = "The target framework to use, such as net10.0. Only needed if the project has more than one",
     };
 
     /// <param name="directory">The folder to look for the app in.</param>

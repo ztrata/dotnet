@@ -33,7 +33,7 @@ internal sealed record Project(string FilePath)
         return Identifier.ToNamespace(result.Output.Trim());
     }
 
-    /// <summary>Checks the target framework that was asked for, or picks the latest one if it was left out.</summary>
+    /// <summary>Checks the target framework that was asked for, which can only be left out if there is no choice.</summary>
     /// <returns>Null if the project has a single one, and it wasn't asked for.</returns>
     public async Task<string?> ChooseFrameworkAsync(string? requested, CancellationToken cancellationToken)
     {
@@ -58,14 +58,14 @@ internal sealed record Project(string FilePath)
                 ?? throw new CliException($"'{name}' doesn't target '{requested}'. Choose from: {string.Join(", ", frameworks)}.");
         }
 
-        return single.Length > 0 ? null : frameworks.MaxBy(GetFrameworkVersion);
-    }
+        if (frameworks.Length > 1)
+        {
+            throw new CliException(
+                $"'{name}' has more than one target framework. Choose one with --framework: {string.Join(", ", frameworks)}.");
+        }
 
-    /// <summary>Compares as numbers, so that net10.0 is later than net9.0.</summary>
-    private static Version GetFrameworkVersion(string framework) =>
-        Regex.Match(framework, @"^net(\d+\.\d+)", RegexOptions.IgnoreCase) is { Success: true } match
-            ? Version.Parse(match.Groups[1].Value)
-            : new Version();
+        return single.Length > 0 ? null : frameworks.FirstOrDefault();
+    }
 
     /// <summary>Finds the folder that the app is built to.</summary>
     /// <param name="framework">Needed if the project lists its target frameworks.</param>

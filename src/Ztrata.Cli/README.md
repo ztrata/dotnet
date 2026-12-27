@@ -40,6 +40,6 @@ Routes handle `GET` unless you pass `--methods`. Services are scoped unless you 
 
 ## Fill the database
 
-With the [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding) package, `ztrata db:seed` runs the app's seeders. To run only some of them, add their class names. If the project has more than one target framework, the latest is used unless you choose one with `--framework`. `make:factory` needs this package too.
+With the [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding) package, `ztrata db:seed` runs the app's seeders. To run only some of them, add their class names. If the project has more than one target framework, choose one with `--framework`. `make:factory` needs this package too.
 
 See the [full documentation](https://github.com/ztrata/dotnet#command-line).
