@@ -141,6 +141,55 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Nothing_Is_Migrated_If_There_Are_No_Seeders()
+    {
+        await using var app = Build(Use<ShopDb>, after: static services =>
+        {
+            // The generator has registered the seeders of this project.
+            foreach (var seeder in services.Where(static service => service.ServiceType.Name == "Seeder").ToArray())
+            {
+                services.Remove(seeder);
+            }
+        });
+
+        var (output, error) = await FailAsync(app, "migrate", "--seed");
+
+        Assert.Equal("", output);
+        Assert.StartsWith("There are no seeders.", error);
+        Assert.False(File.Exists(DatabasePath));
+    }
+
+    [Fact]
+    public async Task A_Failure_After_Migrating_Is_Not_Blamed_On_A_Migration()
+    {
+        await using var app = Build(options => options.UseData<ShopDb>(db => db
+            .UseSqlite($"Data Source={DatabasePath}")
+            .UseAsyncSeeding(static (_, _, _) => throw new InvalidOperationException("Out of seeds"))));
+
+        var (output, error) = await FailAsync(app, "migrate");
+
+        Assert.EndsWith("Applied 20260103000000_AddAnother\n", output);
+        Assert.StartsWith("The migrations were applied, but", error);
+        Assert.Contains("Out of seeds", error);
+        Assert.DoesNotContain("AddAnother", error);
+        Assert.DoesNotContain("Pending", await RunAsync(app, "migrate:status"));
+    }
+
+    [Theory]
+    [InlineData("migrate")]
+    [InlineData("migrate:status")]
+    public async Task Choosing_A_Context_Leaves_The_Others_Alone(string command)
+    {
+        await using var app = Build(options => Use<ShopDb>(options)
+            .UseData<BrokenDb>(static _ => throw new InvalidOperationException("Not configured"))
+            .UseData<UncreatableDb>(static db => db.UseSqlite("Data Source=:memory:")));
+
+        Assert.Contains("Initial", await RunAsync(app, command, false, ["--context", "ShopDb"]));
+        var (_, error) = await FailAsync(app, command, "--context", "Missing");
+        Assert.Contains("Choose from: BrokenDb, ShopDb, UncreatableDb.", error);
+    }
+
+    [Fact]
     public async Task A_Context_Is_Only_Chosen_If_Several_Have_Migrations()
     {
         await using var one = Build(options => Use<TestDb>(Use<ShopDb>(options)));
@@ -222,16 +271,19 @@ public sealed class MigrationTests : IDisposable
         where TContext : DbContext => options.UseData<TContext>(db => db.UseSqlite($"Data Source={DatabasePath}"));
 
     private WebApplication Build(
-        Func<ZOptions, ZOptions> configure, string environment = "Development", Action<IServiceCollection>? before = null) =>
-        Build(options => { configure(options); }, environment, before);
+        Func<ZOptions, ZOptions> configure, string environment = "Development",
+        Action<IServiceCollection>? before = null, Action<IServiceCollection>? after = null) =>
+        Build(options => { configure(options); }, environment, before, after);
 
-    private static WebApplication Build(Action<ZOptions> configure, string environment, Action<IServiceCollection>? before = null)
+    private static WebApplication Build(Action<ZOptions> configure, string environment,
+        Action<IServiceCollection>? before = null, Action<IServiceCollection>? after = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         before?.Invoke(builder.Services);
         builder.AddZtrata(configure);
+        after?.Invoke(builder.Services);
         return builder.Build();
     }
 
@@ -292,6 +344,10 @@ public sealed class MigrationTests : IDisposable
             Context = context;
             Console.WriteLine("Seeded");
             return Task.FromResult(0);
+        }
+
+        public void Check(AppCommandContext context)
+        {
         }
     }
 

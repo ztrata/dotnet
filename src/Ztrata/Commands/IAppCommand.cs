@@ -12,4 +12,11 @@ public interface IAppCommand
     /// </summary>
     /// <returns>The exit code of the app, which is 0 if all went well.</returns>
     Task<int> RunAsync(AppCommandContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Throws an <see cref="AppCommandException"/> if the command already knows that it can't run, without changing anything.
+    /// For commands that run another one after their own work. <see cref="RunAsync"/> still has to check for itself.
+    /// Leave it empty if there is nothing to check.
+    /// </summary>
+    void Check(AppCommandContext context);
 }

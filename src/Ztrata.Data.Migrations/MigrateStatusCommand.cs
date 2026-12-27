@@ -5,7 +5,7 @@ using Ztrata.Commands;
 namespace Ztrata.Data.Migrations;
 
 /// <summary>Lists applied and pending migrations for <c>ztrata migrate:status</c>, without changing anything.</summary>
-internal sealed class MigrateStatusCommand(IServiceProvider services) : IAppCommand
+internal sealed class MigrateStatusCommand(IServiceProvider services, MigrationContexts contexts) : IAppCommand
 {
     public async Task<int> RunAsync(AppCommandContext context, CancellationToken cancellationToken)
     {
@@ -14,7 +14,7 @@ internal sealed class MigrateStatusCommand(IServiceProvider services) : IAppComm
         DbContext db;
         try
         {
-            db = MigrationContexts.Choose(scope.ServiceProvider, arguments.Context);
+            db = contexts.Choose(scope.ServiceProvider, arguments.Context);
         }
         catch (MigrationException exception)
         {
@@ -37,4 +37,6 @@ internal sealed class MigrateStatusCommand(IServiceProvider services) : IAppComm
 
         return 0;
     }
+
+    public void Check(AppCommandContext context) => MigrationArguments.Parse(context.Arguments, canSeed: false);
 }

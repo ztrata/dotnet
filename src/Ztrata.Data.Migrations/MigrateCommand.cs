@@ -5,20 +5,21 @@ using Ztrata.Commands;
 namespace Ztrata.Data.Migrations;
 
 /// <summary>Applies pending migrations for <c>ztrata migrate</c>, and then seeds the database if asked to.</summary>
-internal sealed class MigrateCommand(IServiceProvider services, IHostEnvironment environment) : IAppCommand
+internal sealed class MigrateCommand(
+    IServiceProvider services, MigrationContexts contexts, IHostEnvironment environment) : IAppCommand
 {
     public async Task<int> RunAsync(AppCommandContext context, CancellationToken cancellationToken)
     {
-        var arguments = MigrationArguments.Parse(context.Arguments, canSeed: true);
+        // Also checks the seeders, so that the database isn't left migrated but empty.
+        Check(context);
 
-        // Checked first, so that the database isn't left migrated but empty.
-        var seeding = arguments.Seed ? FindSeeding(context) : null;
+        var arguments = MigrationArguments.Parse(context.Arguments, canSeed: true);
         var count = 0;
         try
         {
             await using var scope = services.CreateAsyncScope();
             await DatabaseMigrator.MigrateAsync(
-                MigrationContexts.Choose(scope.ServiceProvider, arguments.Context),
+                contexts.Choose(scope.ServiceProvider, arguments.Context),
                 migration =>
                 {
                     count++;
@@ -36,16 +37,22 @@ internal sealed class MigrateCommand(IServiceProvider services, IHostEnvironment
             Console.WriteLine("There is nothing to migrate.");
         }
 
-        return seeding is null ? 0 : await seeding.RunAsync(new(environment, [], context.IsForced), cancellationToken);
+        return arguments.Seed ? await FindSeeding().RunAsync(ForSeeding(context), cancellationToken) : 0;
     }
 
-    /// <summary>Uses the command of the seeding package, since not every app that migrates has that package.</summary>
-    private IAppCommand FindSeeding(AppCommandContext context)
+    public void Check(AppCommandContext context)
     {
-        var command = services.GetKeyedService<IAppCommand>("db:seed")
-            ?? throw new AppCommandException(
-                "--seed needs Ztrata.Data.Seeding. Add it with 'dotnet add package Ztrata.Data.Seeding --prerelease'.");
-        context.RequireForceInProduction("seed its database");
-        return command;
+        if (MigrationArguments.Parse(context.Arguments, canSeed: true).Seed)
+        {
+            FindSeeding().Check(ForSeeding(context));
+        }
     }
+
+    /// <summary>Leaves out the arguments, which <c>db:seed</c> would take for the names of seeders.</summary>
+    private AppCommandContext ForSeeding(AppCommandContext context) => new(environment, [], context.IsForced);
+
+    /// <summary>Uses the command of the seeding package, since not every app that migrates has that package.</summary>
+    private IAppCommand FindSeeding() => services.GetKeyedService<IAppCommand>("db:seed")
+        ?? throw new AppCommandException(
+            "--seed needs Ztrata.Data.Seeding. Add it with 'dotnet add package Ztrata.Data.Seeding --prerelease'.");
 }

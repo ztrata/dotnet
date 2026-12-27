@@ -6,7 +6,10 @@ namespace Ztrata.Data.Migrations;
 
 /// <summary>Migrates every context in development, before the server and any other hosted service starts.</summary>
 internal sealed partial class StartupMigration(
-    IServiceProvider services, IHostEnvironment environment, ILogger<StartupMigration> logger) : IHostedLifecycleService
+    IServiceProvider services,
+    MigrationContexts contexts,
+    IHostEnvironment environment,
+    ILogger<StartupMigration> logger) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
@@ -16,13 +19,13 @@ internal sealed partial class StartupMigration(
         }
 
         await using var scope = services.CreateAsyncScope();
-        var contexts = MigrationContexts.FindWithMigrations(scope.ServiceProvider);
-        if (contexts.Length == 0)
+        var migrated = contexts.FindWithMigrations(scope.ServiceProvider);
+        if (migrated.Length == 0)
         {
             LogNoMigrations();
         }
 
-        foreach (var db in contexts)
+        foreach (var db in migrated)
         {
             await DatabaseMigrator.MigrateAsync(db, LogApplied, cancellationToken);
         }

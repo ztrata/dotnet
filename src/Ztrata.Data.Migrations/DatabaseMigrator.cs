@@ -28,7 +28,8 @@ internal static class DatabaseMigrator
                 await db.Database.MigrateAsync(cancellationToken);
             }
         }
-        catch (InvalidOperationException exception) when (started.Count == 0 && db.Database.HasPendingModelChanges())
+        catch (InvalidOperationException exception)
+            when (started.Count == 0 && exception.Message.Contains(nameof(RelationalEventId.PendingModelChangesWarning)))
         {
             throw new MigrationException(
                 $"The models of '{db.GetType().Name}' have changes without a migration. Create one with 'dotnet ef migrations add <name>'.",
@@ -36,11 +37,17 @@ internal static class DatabaseMigrator
         }
         catch (Exception exception) when (started.Count > 0 && exception is not OperationCanceledException)
         {
-            var problem = $"Migration '{started[^1]}' failed. {exception.GetBaseException().Message}";
+            var reason = exception.GetBaseException().Message;
+            string problem;
             try
             {
                 var applied = (await db.Database.GetAppliedMigrationsAsync(cancellationToken)).ToHashSet();
                 started.Where(applied.Contains).ToList().ForEach(onApplied);
+
+                // EF Core also runs UseAsyncSeeding, which can fail once every migration is in the database.
+                problem = applied.Contains(started[^1])
+                    ? $"The migrations were applied, but what EF Core runs after them failed, such as UseAsyncSeeding. {reason}"
+                    : $"Migration '{started[^1]}' failed. {reason}";
                 if (applied.Count == 0 && await HasModelTableAsync(db, cancellationToken))
                 {
                     problem += "\nThe database already has tables for these models, but no migration has been applied to it. "
@@ -50,7 +57,7 @@ internal static class DatabaseMigrator
             }
             catch (DbException)
             {
-                // The database can't be reached any more. The first problem is the one to report.
+                problem = $"Migrating stopped at '{started[^1]}', and the database can't be asked if it was applied. {reason}";
             }
 
             throw new MigrationException(problem, exception);

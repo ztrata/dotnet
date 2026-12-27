@@ -31,6 +31,13 @@ public class ChangedDb(DbContextOptions<ChangedDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Product>().Property<int>("Stock");
 }
 
+/// <summary>Stands for a context that needs something this app doesn't have.</summary>
+public class UncreatableDb : DbContext
+{
+    public UncreatableDb(DbContextOptions<UncreatableDb> options) : base(options) =>
+        throw new InvalidOperationException("Not configured");
+}
+
 public abstract class CreateProducts : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.CreateTable(

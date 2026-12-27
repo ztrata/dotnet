@@ -16,6 +16,7 @@ public static class MigrateAtStartupExtensions
     public static ZOptions MigrateAtStartup(this ZOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        options.Services.TryAddSingleton(new MigrationContexts(options.Services));
         options.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, StartupMigration>());
         return options;
     }
