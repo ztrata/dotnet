@@ -74,6 +74,6 @@ public class Post : Model<Post>
 
 In `Routes/Users/[User]/Posts/[Post].cs`, another user's post is then a 404.
 
-To fill the database with fake data, add [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding).
+To create and update the database's tables, add [`Ztrata.Data.Migrations`](https://www.nuget.org/packages/Ztrata.Data.Migrations). To fill it with fake data, add [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding).
 
 See the [full documentation](https://github.com/ztrata/dotnet#database-models).

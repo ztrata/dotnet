@@ -7,8 +7,11 @@ public sealed class AppCommandContext
 {
     private readonly IHostEnvironment _environment;
 
-    internal AppCommandContext(IHostEnvironment environment, IReadOnlyList<string> arguments, bool isForced)
+    /// <summary>Asks for a command from code, such as from another command or a test.</summary>
+    public AppCommandContext(IHostEnvironment environment, IReadOnlyList<string> arguments, bool isForced)
     {
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(arguments);
         _environment = environment;
         Arguments = arguments;
         IsForced = isForced;

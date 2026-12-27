@@ -206,7 +206,7 @@ Register the context in `Program.cs`:
 builder.AddZtrata(options => options.UseData<AppDb>(db => db.UseSqlite("Data Source=app.db")));
 ```
 
-Models work with an ordinary `DbContext`, so migrations and LINQ queries are the same as ever:
+Models work with an ordinary `DbContext`, so LINQ queries are the same as ever:
 
 ```csharp
 var user = new User { Name = "Ada" };
@@ -275,6 +275,61 @@ Related models are left alone. `db.Remove(user)` is a soft delete too, but throw
 
 EF Core's bulk methods, `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, go straight to the database: they don't set timestamps, and they really delete. Any query filters you add to a soft-deleted model need a name, as in `HasQueryFilter("Tenant", ...)`.
 
+### Migrations
+
+Add the `Ztrata.Data.Migrations` package to create and update the database's tables with [EF Core migrations](https://learn.microsoft.com/ef/core/managing-schemas/migrations/). There is nothing to register. Creating migrations needs EF Core's own tool and design package:
+
+```sh
+dotnet add package Ztrata.Data.Migrations --prerelease
+dotnet add package Microsoft.EntityFrameworkCore.Design
+dotnet tool install --global dotnet-ef
+```
+
+Create a migration whenever your models change, then apply it:
+
+```sh
+dotnet ef migrations add Initial
+
+ztrata migrate           # Applies pending migrations
+ztrata migrate --seed    # Then runs the seeders
+ztrata migrate:status    # Lists applied and pending migrations
+```
+
+`migrate` uses your app's own connection and settings, and lists what it applied. If a migration fails, the error names it, and the ones before it stay applied. `migrate:status` changes nothing, and also warns if your models have changes without a migration.
+
+If more than one `DbContext` has migrations, choose one with `--context AppDb`. As with `db:seed`, choose a target framework with `--framework` if your project has more than one.
+
+To migrate whenever the app starts in development, turn it on in `Program.cs`. It does nothing in other environments, where a bad migration could stop every server from starting:
+
+```csharp
+builder.AddZtrata(options => options
+    .UseData<AppDb>(db => db.UseSqlite("Data Source=app.db"))
+    .MigrateAtStartup());
+```
+
+#### Deploying
+
+A published app can migrate its database without the `ztrata` tool or the .NET SDK. Set `ZTRATA_COMMAND` for a single run, before you start the new version. The app migrates and exits, with a code other than 0 if it failed:
+
+```sh
+ZTRATA_COMMAND=migrate dotnet MyApp.dll
+```
+
+Don't set it for the app itself, which would then migrate and exit instead of starting. Options go in `ZTRATA_COMMAND_ARGUMENTS` as a JSON array, such as `["--context", "AppDb"]`.
+
+Migrating works in Production without `--force`. With `--seed`, the seeders still need it, or `ZTRATA_COMMAND_FORCE=1` in a published app. This is checked before anything is migrated.
+
+#### Moving from EnsureCreated
+
+`EnsureCreated()` makes tables without recording a migration, so the first migration fails because they already exist. Remove the call, and create the first migration with `dotnet ef migrations add Initial`. If you don't need the data, delete the database and run `ztrata migrate`.
+
+To keep the data, back it up, and mark the first migration as applied instead of running it:
+
+1. Create the migration while your models still match the database.
+2. Run `dotnet ef migrations script`. In the SQL that it prints, find the statements that create `__EFMigrationsHistory` and insert a row into it.
+3. Run only those two on the database.
+4. Check that `ztrata migrate:status` lists the migration as applied.
+
 ### Factories and Seeders
 
 Add the `Ztrata.Data.Seeding` package to fill a database with fake data. A factory makes models, using [Bogus](https://github.com/bchavez/Bogus) for names, dates and so on. Create one with `ztrata make:factory User`, then fill in the model:
@@ -322,7 +377,7 @@ ztrata db:seed             # Every seeder
 ztrata db:seed PostSeeder  # Only this one
 ```
 
-This builds your app and runs its `Program.cs`, but seeds the database instead of starting the server. The tables must already exist, and jobs that a seeder dispatches are not run. Seeders add to what is there, so running them twice adds everything twice. If one fails, what was saved before it stays.
+This builds your app and runs its `Program.cs`, but seeds the database instead of starting the server. The tables must already exist, such as from [`ztrata migrate`](#migrations), and jobs that a seeder dispatches are not run. Seeders add to what is there, so running them twice adds everything twice. If one fails, what was saved before it stays.
 
 If your project has more than one target framework, choose one with `--framework net10.0`.
 
@@ -517,6 +572,8 @@ ztrata make:service UserRepository                   # Services/UserRepository.c
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
 ztrata make:factory User                             # Factories/UserFactory.cs
 ztrata db:seed                                       # Runs your seeders
+ztrata migrate                                       # Applies pending migrations
+ztrata migrate:status                                # Lists applied and pending migrations
 ```
 
 There are two kinds of app:
@@ -530,6 +587,6 @@ They are also available as `dotnet new empty` and `dotnet new pages`, once you r
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 
-Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. The last two commands need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package.
+Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the last two commands need [`Ztrata.Data.Migrations`](#migrations).
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.
