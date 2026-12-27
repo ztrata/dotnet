@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -20,11 +21,39 @@ internal sealed class AppCommandRunner(IServiceProvider services, IHostEnvironme
 
     private static string? RequestedName => Environment.GetEnvironmentVariable(NameVariable);
 
-    public static void AddIfRequested(IServiceCollection services)
+    private static bool IsRequested => !string.IsNullOrEmpty(RequestedName);
+
+    public static void AddIfRequested(WebApplicationBuilder builder)
     {
-        if (!string.IsNullOrEmpty(RequestedName))
+        if (!IsRequested)
         {
+            return;
+        }
+
+        Replace(builder.Services);
+
+        // Runs when the app is built, so that it also replaces lifetimes added after AddZtrata(), as UseConsoleLifetime() does.
+        // Other containers have copied the services by then, which is why ThrowIfReplaced is needed too.
+        builder.Host.ConfigureContainer<object>(static (_, container) =>
+        {
+            if (container is IServiceCollection services)
+            {
+                Replace(services);
+            }
+        });
+
+        static void Replace(IServiceCollection services) =>
             services.Replace(ServiceDescriptor.Singleton<IHostLifetime, AppCommandRunner>());
+    }
+
+    /// <summary>Stops the app before anything starts if another lifetime has taken over, as the command would never run.</summary>
+    public static void ThrowIfReplaced(IServiceProvider services)
+    {
+        if (IsRequested && services.GetService<IHostLifetime>() is not AppCommandRunner and var lifetime)
+        {
+            throw new InvalidOperationException(
+                $"The app can't run '{RequestedName}', as '{lifetime?.GetType()}' has replaced the host lifetime that Ztrata uses for commands. "
+                + "Call AddZtrata() after the code that sets it.");
         }
     }
 
@@ -59,7 +88,7 @@ internal sealed class AppCommandRunner(IServiceProvider services, IHostEnvironme
         var name = RequestedName!;
         try
         {
-            var command = services.GetServices<IAppCommand>().FirstOrDefault(command => command.Name == name)
+            var command = services.GetKeyedService<IAppCommand>(name)
                 ?? throw new AppCommandException($"The app can't run '{name}', as it doesn't use the package that handles it.");
             var arguments = Environment.GetEnvironmentVariable(ArgumentsVariable) is { Length: > 0 } json
                 ? JsonSerializer.Deserialize<string[]>(json) ?? []

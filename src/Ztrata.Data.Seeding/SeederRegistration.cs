@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ztrata.Commands;
 
 namespace Ztrata.Data.Seeding;
@@ -19,7 +18,7 @@ public static class SeederRegistration
                 "The 'ztrata' tool is too old for this app. Update it with 'dotnet tool update Ztrata.Cli --prerelease', and add '--global' if it is a global tool.");
         }
 
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppCommand, SeedCommand>());
+        services.AddAppCommand<SeedCommand>("db:seed");
     }
 
     public static void AddSeeder<TSeeder>(

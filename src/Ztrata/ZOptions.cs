@@ -43,7 +43,7 @@ public static class Setup
 {
     public static void Add(WebApplicationBuilder builder, Action<ZOptions>? configure)
     {
-        AppCommandRunner.AddIfRequested(builder.Services);
+        AppCommandRunner.AddIfRequested(builder);
         builder.Services.TryAddSingleton<RouteUpdates>();
         if (configure is not null)
         {
@@ -55,6 +55,7 @@ public static class Setup
 
     public static void Use(WebApplication app)
     {
+        AppCommandRunner.ThrowIfReplaced(app.Services);
         foreach (var options in app.Services.GetServices<ZOptions>())
         {
             options.Apply(app);
