@@ -14,7 +14,18 @@ public abstract class QueueServerTest : IAsyncLifetime
     private readonly CancellationTokenSource _timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
     private readonly List<Server> _servers = [];
 
-    protected JobStore Store { get; } = new();
+    /// <summary>The default, which none of these tests change.</summary>
+    protected static readonly TimeSpan Reservation = new QueueOptions().Reservation;
+
+    /// <summary>How often servers extend reservations, and check on the jobs they track.</summary>
+    protected static readonly TimeSpan CheckInterval = Reservation / 3;
+
+    protected QueueServerTest() => Store = new(Clock);
+
+    /// <summary>Shared by the servers and the store.</summary>
+    protected QueueClock Clock { get; } = new();
+
+    protected JobStore Store { get; }
 
     protected CancellationToken Token => _timeout.Token;
 
@@ -47,6 +58,7 @@ public abstract class QueueServerTest : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders().AddProvider(logs);
+        builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton<IJobMiddleware, CurrentTeam>();
         if (stored)
         {

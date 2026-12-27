@@ -49,13 +49,15 @@ public sealed class ZGenerator : IIncrementalGenerator
             compilation.GetTypeByMetadataName("Ztrata.Routing.RouteBinding") is not null);
         var canSeed = context.CompilationProvider.Select(static (compilation, _) =>
             compilation.GetTypeByMetadataName("Ztrata.Data.Seeding.SeederRegistration") is not null);
+        var canMigrate = context.CompilationProvider.Select(static (compilation, _) =>
+            compilation.GetTypeByMetadataName("Ztrata.Data.Migrations.MigrationRegistration") is not null);
 
-        context.RegisterSourceOutput(services.Combine(jobs).Combine(seeders.Combine(canSeed)).Combine(routes).Combine(canBootstrap), static (output, input) =>
+        context.RegisterSourceOutput(services.Combine(jobs).Combine(seeders.Combine(canSeed).Combine(canMigrate)).Combine(routes).Combine(canBootstrap), static (output, input) =>
         {
-            var ((((services, jobs), (seeders, canSeed)), routes), canBootstrap) = input;
+            var ((((services, jobs), ((seeders, canSeed), canMigrate)), routes), canBootstrap) = input;
             if (canBootstrap)
             {
-                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(services, jobs, canSeed ? seeders : null, routes.Any()));
+                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(services, jobs, canSeed ? seeders : null, canMigrate, routes.Any()));
             }
         });
 

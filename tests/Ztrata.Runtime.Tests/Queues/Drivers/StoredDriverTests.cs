@@ -5,7 +5,7 @@ namespace Ztrata.Runtime.Tests;
 /// <summary>Also checks that the contract itself can be met.</summary>
 public sealed class StoredDriverTests : StoredQueueDriverContract
 {
-    private readonly JobStore _store = new();
+    private readonly JobStore _store = new(TimeProvider.System);
 
     public StoredDriverTests() => Driver = CreateOther();
 

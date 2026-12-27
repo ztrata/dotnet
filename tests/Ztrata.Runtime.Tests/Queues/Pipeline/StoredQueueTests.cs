@@ -57,13 +57,18 @@ public sealed class StoredQueueTests : QueueServerTest
     [Fact]
     public async Task Reservation_Is_Extended_While_A_Job_Runs()
     {
-        static void Configure(QueueOptions queue) => queue.Reservation = TimeSpan.FromMilliseconds(600);
-        var first = await StartAsync(configure: Configure);
+        var first = await StartAsync();
         await new WaitForGate("a").DispatchAsync(first.Queue, Token);
         Assert.Equal("a started", await first.NextAsync(Token));
 
-        var second = await StartAsync(configure: Configure);
-        await Task.Delay(1500, Token);
+        var second = await StartAsync();
+        for (var i = 0; i < 6; i++)
+        {
+            await Clock.AdvanceAsync(CheckInterval, waits: 3, Token);
+        }
+
+        await Clock.WaitAsync(waits: 3, Token);
+        Assert.Equal(Store.Now + Reservation, Store.Rows[0].AvailableAt);
         Assert.Empty(second.Log.TakeAll());
 
         first.Gates.Open("a");
@@ -73,7 +78,7 @@ public sealed class StoredQueueTests : QueueServerTest
     [Fact]
     public async Task Job_Is_Cancelled_If_Its_Reservation_Is_Lost()
     {
-        var server = await StartAsync(configure: static queue => queue.Reservation = TimeSpan.FromMilliseconds(300));
+        var server = await StartAsync();
         await new RunUntilCancelled().DispatchAsync(server.Queue, Token);
         Assert.Equal("started", await server.NextAsync(Token));
 
@@ -83,6 +88,7 @@ public sealed class StoredQueueTests : QueueServerTest
             Store.Rows[0].AvailableAt = DateTime.MaxValue;
         }
 
+        await Clock.AdvanceAsync(CheckInterval, waits: 2, Token);
         Assert.Equal("cancelled", await server.NextAsync(Token));
         await server.App.StopAsync(Token);
         Assert.Equal("another server", Assert.Single(Store.Rows).Token);
@@ -94,6 +100,7 @@ public sealed class StoredQueueTests : QueueServerTest
     {
         var server = await StartAsync(configureDriver: static driver => driver.ClaimErrors = 1);
         await new WriteEntry("a").DispatchAsync(server.Queue, Token);
+        await Clock.AdvanceAsync(TimeSpan.FromSeconds(1), waits: 2, Token);
 
         Assert.Equal("a", await server.NextAsync(Token));
         Assert.Equal(["The queue could not look for jobs. It will try again in 00:00:01."], server.Logs);

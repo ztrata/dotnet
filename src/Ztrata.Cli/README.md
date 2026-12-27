@@ -38,6 +38,10 @@ ztrata make:factory User                             # Factories/UserFactory.cs
 
 Routes handle `GET` unless you pass `--methods`. Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`.
 
+## Migrate the database
+
+With the [`Ztrata.Data.Migrations`](https://www.nuget.org/packages/Ztrata.Data.Migrations) package, `ztrata migrate` applies pending EF Core migrations, and `ztrata migrate:status` lists them. Add `--seed` to `migrate` to run the seeders afterwards. If more than one `DbContext` has migrations, choose one with `--context`.
+
 ## Fill the database
 
 With the [`Ztrata.Data.Seeding`](https://www.nuget.org/packages/Ztrata.Data.Seeding) package, `ztrata db:seed` runs the app's seeders. To run only some of them, add their class names. If the project has more than one target framework, choose one with `--framework`. `make:factory` needs this package too.

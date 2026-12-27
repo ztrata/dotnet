@@ -51,6 +51,6 @@ ztrata db:seed             # Every seeder
 ztrata db:seed UserSeeder  # Only this one
 ```
 
-Seeders are found at compile time, so there is nothing to register. The database and its tables must already exist.
+Seeders are found at compile time, so there is nothing to register. The database and its tables must already exist, such as from [`Ztrata.Data.Migrations`](https://www.nuget.org/packages/Ztrata.Data.Migrations).
 
 See the [full documentation](https://github.com/ztrata/dotnet#factories-and-seeders).

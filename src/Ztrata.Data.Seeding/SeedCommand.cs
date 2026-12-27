@@ -7,20 +7,23 @@ internal sealed class SeedCommand(IServiceProvider services) : IAppCommand
 {
     public async Task<int> RunAsync(AppCommandContext context, CancellationToken cancellationToken)
     {
-        context.RequireForceInProduction("seed its database");
+        await SeedingExtensions.RunAsync(
+            services, FindSeeders(context), static seeder => Console.WriteLine($"Seeded {seeder.Type.Name}"), cancellationToken);
+        return 0;
+    }
 
-        Seeder[] seeders;
+    public void Check(AppCommandContext context) => FindSeeders(context);
+
+    private Seeder[] FindSeeders(AppCommandContext context)
+    {
+        context.RequireForceInProduction("seed its database");
         try
         {
-            seeders = SeedingExtensions.Find(services, context.Arguments);
+            return SeedingExtensions.Find(services, context.Arguments);
         }
         catch (InvalidOperationException exception)
         {
             throw new AppCommandException(exception.Message);
         }
-
-        await SeedingExtensions.RunAsync(
-            services, seeders, static seeder => Console.WriteLine($"Seeded {seeder.Type.Name}"), cancellationToken);
-        return 0;
     }
 }

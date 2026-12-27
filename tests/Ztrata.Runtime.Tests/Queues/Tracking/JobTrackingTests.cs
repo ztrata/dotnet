@@ -42,11 +42,11 @@ public sealed class JobTrackingTests : QueueServerTest
     [Fact]
     public async Task Job_Waiting_For_A_Retry_Is_Not_Finished()
     {
-        var server = await StartAsync(configure: static queue => queue.Reservation = TimeSpan.FromMilliseconds(150));
+        var server = await StartAsync();
         var tracked = TrackAsync(server, new FailWithLongDelay());
         Assert.Equal("attempt", await server.NextAsync(Token));
 
-        await Task.Delay(300, Token);
+        await PassChecksAsync(waits: 1);
         Assert.False(tracked.IsCompleted);
 
         await server.App.StopAsync(Token);
@@ -56,28 +56,35 @@ public sealed class JobTrackingTests : QueueServerTest
     [Fact]
     public async Task Tracked_Job_That_Finished_On_Another_Server_Is_Reported()
     {
-        static void Configure(QueueOptions queue) => queue.Reservation = TimeSpan.FromMilliseconds(600);
-        var first = await StartAsync(configure: Configure);
+        var first = await StartAsync();
         await new WaitForGate("busy").DispatchAsync(first.Queue, Token);
         Assert.Equal("busy started", await first.NextAsync(Token));
         var tracked = TrackAsync(first, new WriteEntry("a"));
 
-        var second = await StartAsync(configure: Configure);
+        var second = await StartAsync();
 
         Assert.Equal("a", await second.NextAsync(Token));
+        while (!tracked.IsCompleted)
+        {
+            await Clock.AdvanceAsync(CheckInterval, waits: 3, Token);
+            await Clock.WaitAsync(waits: 3, Token);
+        }
+
         Assert.Equal(JobOutcome.FinishedElsewhere, await tracked);
     }
 
     [Fact]
     public async Task Tracked_Job_Is_Not_Reported_Until_Its_Result_Is_Saved()
     {
-        var server = await StartAsync(configure: static queue => queue.Reservation = TimeSpan.FromMilliseconds(600), configureDriver: static driver => driver.CompleteErrors = 1);
+        var server = await StartAsync(configureDriver: static driver => driver.CompleteErrors = 1);
         var tracked = TrackAsync(server, new WriteEntry("a"));
         Assert.Equal("a", await server.NextAsync(Token));
 
         // It is still in the queue, so it runs again once its reservation runs out.
-        await Task.Delay(200, Token);
+        await PassChecksAsync(waits: 1);
         Assert.False(tracked.IsCompleted);
+
+        Clock.Advance(CheckInterval);
 
         Assert.Equal("a", await server.NextAsync(Token));
         Assert.Equal(JobOutcome.Succeeded, await tracked);
@@ -85,12 +92,12 @@ public sealed class JobTrackingTests : QueueServerTest
     }
 
     [Theory]
-    [InlineData(300)] // Found out while the job runs
-    [InlineData(60_000)] // Only found out when the job has finished
-    public async Task Tracked_Job_Is_Not_Reported_If_Its_Reservation_Was_Lost(int reservation)
+    [InlineData(true)] // Found out while the job runs
+    [InlineData(false)] // Only found out when the job has finished
+    public async Task Tracked_Job_Is_Not_Reported_If_Its_Reservation_Was_Lost(bool whileRunning)
     {
-        var server = await StartAsync(configure: queue => queue.Reservation = TimeSpan.FromMilliseconds(reservation));
-        var tracked = TrackAsync(server, reservation == 300 ? new IgnoreCancellation() : new WaitForGate("a"));
+        var server = await StartAsync();
+        var tracked = TrackAsync(server, whileRunning ? new IgnoreCancellation() : new WaitForGate("a"));
         Assert.EndsWith("started", await server.NextAsync(Token));
 
         lock (Store.Lock)
@@ -99,9 +106,14 @@ public sealed class JobTrackingTests : QueueServerTest
             Store.Rows[0].AvailableAt = DateTime.MaxValue;
         }
 
+        if (whileRunning)
+        {
+            await Clock.AdvanceAsync(CheckInterval, waits: 2, Token);
+        }
+
         server.Gates.Open("a");
         Assert.EndsWith("finished", await server.NextAsync(Token));
-        await Task.Delay(300, Token);
+        await PassChecksAsync(waits: 1);
         Assert.False(tracked.IsCompleted);
 
         await server.App.StopAsync(Token);
@@ -155,6 +167,7 @@ public sealed class JobTrackingTests : QueueServerTest
         var claims = new List<JobClaim>();
         var oldClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var newClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var removed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // The first claim is held back before it is saved, so its reservation runs out. The second is held back after the job is gone.
@@ -173,6 +186,7 @@ public sealed class JobTrackingTests : QueueServerTest
 
             if (isFirst && !after)
             {
+                held.SetResult();
                 await oldClaim.Task;
             }
             else if (!isFirst && after)
@@ -183,17 +197,17 @@ public sealed class JobTrackingTests : QueueServerTest
         }
 
         var server = await StartAsync(
-            configure: static queue =>
-            {
-                queue.Concurrency = 2;
-                queue.Reservation = TimeSpan.FromMilliseconds(300);
-            },
+            configure: static queue => queue.Concurrency = 2,
             configureDriver: driver => driver.Completing = Hold);
         var tracked = TrackAsync(server, new WriteEntry("a"));
+        await held.Task.WaitAsync(Token);
+        Clock.Advance(Reservation);
         await removed.Task.WaitAsync(Token);
 
         oldClaim.SetResult();
-        await Task.Delay(400, Token);
+        // The second wait is the time limit for saving the newer claim, which this also passes.
+        await Clock.AdvanceAsync(CheckInterval, waits: 2, Token);
+        await Clock.WaitAsync(waits: 1, Token);
         Assert.False(tracked.IsCompleted);
 
         newClaim.SetResult();
@@ -209,5 +223,16 @@ public sealed class JobTrackingTests : QueueServerTest
 
         Assert.Equal(JobOutcome.Succeeded, await TrackAsync(server, new WriteEntry("b")));
         Assert.Equal(["Code that was told about a finished job threw an exception."], server.Logs);
+    }
+
+    /// <summary>Lets servers check on the jobs they track twice, which is less than a reservation.</summary>
+    private async Task PassChecksAsync(int waits)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            await Clock.AdvanceAsync(CheckInterval, waits, Token);
+        }
+
+        await Clock.WaitAsync(waits, Token);
     }
 }

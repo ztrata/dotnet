@@ -9,8 +9,13 @@ internal static class ZBootstrapperEmitter
     public const string FileName = "ZBootstrapper.g.cs";
 
     /// <param name="seeders">Null if the app doesn't use the package for them.</param>
+    /// <param name="canMigrate">Whether the app uses the package for migrations.</param>
     public static string Emit(
-        IEnumerable<ServiceModel> services, IEnumerable<JobModel> jobs, IEnumerable<SeederModel>? seeders, bool hasRoutes)
+        IEnumerable<ServiceModel> services,
+        IEnumerable<JobModel> jobs,
+        IEnumerable<SeederModel>? seeders,
+        bool canMigrate,
+        bool hasRoutes)
     {
         // Uses \n rather than AppendLine so the output is the same on every OS.
         var source = new StringBuilder();
@@ -57,6 +62,11 @@ internal static class ZBootstrapperEmitter
                 source.Append($"static async (seeder, services, cancellationToken) => await seeder.SeedAsync({string.Join(", ", seeder.Arguments)})");
                 source.Append(seeder.Order == 0 ? ");\n" : $", order: {seeder.Order});\n");
             }
+        }
+
+        if (canMigrate)
+        {
+            source.Append("            global::Ztrata.Data.Migrations.MigrationRegistration.AddMigrations(builder.Services);\n");
         }
 
         source.Append("            return builder;\n        }\n\n");
