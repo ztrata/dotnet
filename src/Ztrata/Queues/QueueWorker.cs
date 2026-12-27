@@ -151,32 +151,59 @@ internal sealed partial class QueueWorker(
         await done.CancelAsync();
         await extending;
 
+        // The job may have ignored that it was cancelled, but its result no longer counts.
+        if (lost.IsCancellationRequested)
+        {
+            result = JobResult.Lost;
+        }
+
         if (result.Outcome is null)
         {
             // From here on, another server can finish the job.
             tracker.SetRunning(claim.Job.Id, false);
         }
 
+        var settled = await SettleAsync(claim, result);
+        if (result.Outcome is { } outcome)
+        {
+            if (settled)
+            {
+                tracker.Report(tracker.Remove(claim.Job.Id), outcome);
+            }
+            else
+            {
+                // The job may run again, so it stays tracked until it is known to have finished.
+                tracker.SetRunning(claim.Job.Id, false);
+            }
+        }
+    }
+
+    /// <summary>Tells the driver what happened to a job. Returns false if that may not have been saved.</summary>
+    private async Task<bool> SettleAsync(JobClaim claim, JobResult result)
+    {
         try
         {
             using var timeout = new CancellationTokenSource(SettleTimeout);
-            await (result.Action switch
+            var held = await (result.Action switch
             {
                 JobAction.Complete => driver.CompleteAsync(claim, timeout.Token),
                 JobAction.Retry => driver.RetryAsync(claim, result.Delay, timeout.Token),
                 JobAction.Release when _memory is null => driver.ReleaseAsync(claim, timeout.Token),
                 JobAction.Fail => driver.FailAsync(claim, result.Exception!, timeout.Token),
-                _ => Task.CompletedTask,
+                _ => Task.FromResult(true),
             });
+
+            if (!held)
+            {
+                LogClaimLost(claim.Job.Name);
+            }
+
+            return held;
         }
         catch (Exception exception)
         {
             LogSettleFailed(exception, claim.Job.Name);
-        }
-
-        if (result.Outcome is { } outcome)
-        {
-            Report(tracker.Remove(claim.Job.Id), outcome);
+            return false;
         }
     }
 
@@ -326,7 +353,7 @@ internal sealed partial class QueueWorker(
                     // The job may have started here in the meantime, which then reports the outcome.
                     if (!await driver.IsPendingAsync(id, _stopping.Token))
                     {
-                        Report(tracker.Remove(id, unlessRunning: true), JobOutcome.FinishedElsewhere);
+                        tracker.Report(tracker.Remove(id, unlessRunning: true), JobOutcome.FinishedElsewhere);
                     }
                 }
             }
@@ -344,19 +371,7 @@ internal sealed partial class QueueWorker(
     {
         foreach (var finished in tracker.Close())
         {
-            Report(finished, JobOutcome.Interrupted);
-        }
-    }
-
-    private void Report(Action<JobOutcome>? finished, JobOutcome outcome)
-    {
-        try
-        {
-            finished?.Invoke(outcome);
-        }
-        catch (Exception exception)
-        {
-            LogReportFailed(exception);
+            tracker.Report(finished, JobOutcome.Interrupted);
         }
     }
 
@@ -421,6 +436,6 @@ internal sealed partial class QueueWorker(
     [LoggerMessage(12, LogLevel.Warning, "The queue could not check whether jobs have finished on another server.")]
     private partial void LogCheckFailed(Exception exception);
 
-    [LoggerMessage(13, LogLevel.Error, "Code that was told about a finished job threw an exception.")]
-    private partial void LogReportFailed(Exception exception);
+    [LoggerMessage(13, LogLevel.Warning, "The reservation of job {Job} ran out before it finished here, so it may run again.")]
+    private partial void LogClaimLost(string job);
 }

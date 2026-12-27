@@ -44,6 +44,45 @@ public record HoldType(Type Type) : IShouldQueue
     public Task HandleAsync() => Task.CompletedTask;
 }
 
+/// <summary>The value can be written as JSON, but is zero when it is read back.</summary>
+public record HoldPrivateValue : IShouldQueue
+{
+    public int Value { get; private set; }
+
+    public static HoldPrivateValue Create(int value) => new() { Value = value };
+
+    public Task HandleAsync() => Task.CompletedTask;
+}
+
+/// <summary>Has values that are safe to store, in several of the ways a job can declare them.</summary>
+public record HoldValues(int Id, string[] Tags) : IShouldQueue
+{
+    public required string Name { get; init; }
+
+    public DateTimeOffset At { get; set; }
+
+    public Dictionary<string, decimal> Prices { get; set; } = [];
+
+    public int Count => Tags.Length;
+
+    public Task HandleAsync(JobLog log)
+    {
+        log.Add($"{Id} {string.Join(',', Tags)} {Name} {At:O} {Prices["a"]} {Count}");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Finishes normally, even though it was cancelled.</summary>
+public record IgnoreCancellation : IShouldQueue
+{
+    public async Task HandleAsync(JobLog log, CancellationToken cancellationToken)
+    {
+        log.Add("started");
+        await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        log.Add("finished");
+    }
+}
+
 /// <summary>Reports the team it was dispatched by, and dispatches another job that does the same.</summary>
 public record ShowTeam(bool Again) : IShouldQueue
 {

@@ -69,8 +69,10 @@ public sealed class JobMessage
         {
             var data = JsonSerializer.Serialize(job, type, Json);
 
-            // Some types can be written but not read. It is better to find out now than when the job is due to run.
-            JsonSerializer.Deserialize(data, type, Json);
+            // Some types can't be read, or lose values without an error, such as those of a property with a private setter.
+            // It is better to find out now than when the job is due to run.
+            var copy = JsonSerializer.Deserialize(data, type, Json);
+            CheckNothingLost(data, JsonSerializer.Serialize(copy, type, Json));
             return data;
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
@@ -78,5 +80,25 @@ public sealed class JobMessage
             throw new InvalidOperationException(
                 $"'{type}' can't be stored in the queue, because its data can't be written as JSON and read back: {exception.Message}", exception);
         }
+    }
+
+    private static void CheckNothingLost(string before, string after)
+    {
+        using var original = JsonDocument.Parse(before);
+        using var copy = JsonDocument.Parse(after);
+        if (JsonElement.DeepEquals(original.RootElement, copy.RootElement))
+        {
+            return;
+        }
+
+        // Only the name is given, because a job's data may be private.
+        var name = original.RootElement.ValueKind == JsonValueKind.Object && copy.RootElement.ValueKind == JsonValueKind.Object
+            ? original.RootElement.EnumerateObject()
+                .Where(property => !copy.RootElement.TryGetProperty(property.Name, out var value) || !JsonElement.DeepEquals(property.Value, value))
+                .Select(static property => $"'{property.Name}'")
+                .FirstOrDefault()
+            : null;
+        throw new JsonException(
+            $"{name ?? "A value"} is different after it is read back. Set it in the constructor or with a public setter, or leave it out with [JsonIgnore].");
     }
 }

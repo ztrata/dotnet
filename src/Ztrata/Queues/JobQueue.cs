@@ -35,7 +35,8 @@ internal sealed class JobQueue(IQueueDriver driver, JobCatalog jobs, IEnumerable
         }
         else
         {
-            finished(JobOutcome.Interrupted);
+            // The job is stored by now, so an error here must not look like it wasn't.
+            tracker.Report(finished, JobOutcome.Interrupted);
         }
     }
 

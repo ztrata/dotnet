@@ -114,14 +114,14 @@ internal sealed class InMemoryDriver : IQueueDriver
         }
     }
 
-    public Task CompleteAsync(JobClaim claim, CancellationToken cancellationToken) => RemoveAsync(claim);
+    public Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken) => RemoveAsync(claim);
 
-    public Task FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken) => RemoveAsync(claim);
+    public Task<bool> FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken) => RemoveAsync(claim);
 
-    public Task RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken) =>
+    public Task<bool> RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken) =>
         PutBackAsync(claim, claim.Job.Next(), delay);
 
-    public Task ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) =>
+    public Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) =>
         PutBackAsync(claim, claim.Job, TimeSpan.Zero);
 
     public Task<bool> IsPendingAsync(string id, CancellationToken cancellationToken)
@@ -141,32 +141,28 @@ internal sealed class InMemoryDriver : IQueueDriver
 
     private bool IsHeld(JobClaim claim) => _pending.TryGetValue(claim.Job.Id, out var token) && token == claim.Token;
 
-    private Task RemoveAsync(JobClaim claim)
+    private Task<bool> RemoveAsync(JobClaim claim)
     {
         lock (_lock)
         {
-            if (IsHeld(claim))
-            {
-                _pending.Remove(claim.Job.Id);
-            }
+            return Task.FromResult(IsHeld(claim) && _pending.Remove(claim.Job.Id));
         }
-
-        return Task.CompletedTask;
     }
 
-    private Task PutBackAsync(JobClaim claim, JobMessage job, TimeSpan delay)
+    private Task<bool> PutBackAsync(JobClaim claim, JobMessage job, TimeSpan delay)
     {
         lock (_lock)
         {
-            if (IsHeld(claim))
+            if (!IsHeld(claim))
             {
-                _pending[job.Id] = null;
-                _retries.Enqueue(job, Environment.TickCount64 + (long)delay.TotalMilliseconds);
-                SignalChange();
+                return Task.FromResult(false);
             }
-        }
 
-        return Task.CompletedTask;
+            _pending[job.Id] = null;
+            _retries.Enqueue(job, Environment.TickCount64 + (long)delay.TotalMilliseconds);
+            SignalChange();
+            return Task.FromResult(true);
+        }
     }
 
     private void SignalChange()

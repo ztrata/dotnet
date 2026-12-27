@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging;
+
 namespace Ztrata.Queues;
 
 /// <summary>Remembers who to tell when a job has finished.</summary>
-internal sealed class JobTracker
+internal sealed partial class JobTracker(ILogger<JobTracker> logger)
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Entry> _entries = [];
@@ -71,6 +73,22 @@ internal sealed class JobTracker
             return finished;
         }
     }
+
+    /// <summary>Tells the code that is tracking a job. Never throws.</summary>
+    public void Report(Action<JobOutcome>? finished, JobOutcome outcome)
+    {
+        try
+        {
+            finished?.Invoke(outcome);
+        }
+        catch (Exception exception)
+        {
+            LogReportFailed(exception);
+        }
+    }
+
+    [LoggerMessage(1, LogLevel.Error, "Code that was told about a finished job threw an exception.")]
+    private partial void LogReportFailed(Exception exception);
 
     private sealed class Entry(Action<JobOutcome> finished)
     {

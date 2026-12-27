@@ -6,7 +6,8 @@ namespace Ztrata.Queues;
 /// </summary>
 /// <remarks>
 /// Methods can be called at the same time, except that each app only has one call to <see cref="ClaimAsync"/> at once.
-/// Methods that take a claim do nothing if its reservation ran out and the job was claimed again.
+/// Methods that take a claim return whether it still held the job. If its reservation ran out and the job was claimed again,
+/// they do nothing and return false.
 /// </remarks>
 public interface IQueueDriver
 {
@@ -22,20 +23,19 @@ public interface IQueueDriver
     Task<JobClaim> ClaimAsync(TimeSpan reservation, CancellationToken cancellationToken);
 
     /// <summary>Reserves a job for longer, counted from now.</summary>
-    /// <returns>False if the claim no longer holds the job.</returns>
     Task<bool> ExtendAsync(JobClaim claim, TimeSpan reservation, CancellationToken cancellationToken);
 
     /// <summary>Removes a job that succeeded.</summary>
-    Task CompleteAsync(JobClaim claim, CancellationToken cancellationToken);
+    Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken);
 
     /// <summary>Puts a job back to be claimed after the delay, with its attempt raised by one.</summary>
-    Task RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken);
+    Task<bool> RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken);
 
     /// <summary>Puts back a job that was interrupted, so that it can be claimed again straight away with the same attempt.</summary>
-    Task ReleaseAsync(JobClaim claim, CancellationToken cancellationToken);
+    Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken);
 
     /// <summary>Takes a job that failed for good out of the queue. Drivers that store jobs keep it as failed.</summary>
-    Task FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken);
+    Task<bool> FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken);
 
     /// <summary>Whether a job is waiting, running or due for a retry. False once it has succeeded or failed for good.</summary>
     Task<bool> IsPendingAsync(string id, CancellationToken cancellationToken);

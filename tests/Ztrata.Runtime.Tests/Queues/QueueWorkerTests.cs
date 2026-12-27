@@ -208,6 +208,28 @@ public sealed class QueueWorkerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Job_That_Would_Lose_A_Value_Fails_When_It_Is_Dispatched()
+    {
+        var server = await StartAsync();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => HoldPrivateValue.Create(42).DispatchAsync(server.Queue, Token));
+
+        Assert.Contains("'Value' is different after it is read back", error.Message);
+        Assert.DoesNotContain("42", error.Message);
+        Assert.Empty(_store.Rows);
+    }
+
+    [Fact]
+    public async Task Stored_Job_Keeps_All_Its_Values()
+    {
+        var server = await StartAsync();
+        var at = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
+        await new HoldValues(1, ["x", "y"]) { Name = "Ada", At = at, Prices = { ["a"] = 5m } }.DispatchAsync(server.Queue, Token);
+
+        Assert.Equal($"1 x,y Ada {at:O} 5 2", await server.NextAsync(Token));
+    }
+
+    [Fact]
     public async Task Queue_Continues_After_The_Driver_Fails()
     {
         var server = await StartAsync(claimErrors: 1);
@@ -299,6 +321,60 @@ public sealed class QueueWorkerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tracked_Job_Is_Not_Reported_Until_Its_Result_Is_Saved()
+    {
+        var server = await StartAsync(configure: static queue => queue.Reservation = TimeSpan.FromMilliseconds(600), completeErrors: 1);
+        var tracked = TrackAsync(server, new WriteEntry("a"));
+        Assert.Equal("a", await server.NextAsync(Token));
+
+        // It is still in the queue, so it runs again once its reservation runs out.
+        await Task.Delay(200, Token);
+        Assert.False(tracked.IsCompleted);
+
+        Assert.Equal("a", await server.NextAsync(Token));
+        Assert.Equal(JobOutcome.Succeeded, await tracked);
+        Assert.Contains(server.Logs, static message => message.Contains("could not save what happened"));
+    }
+
+    [Theory]
+    [InlineData(300)] // Found out while the job runs
+    [InlineData(60_000)] // Only found out when the job has finished
+    public async Task Tracked_Job_Is_Not_Reported_If_Its_Reservation_Was_Lost(int reservation)
+    {
+        var server = await StartAsync(configure: queue => queue.Reservation = TimeSpan.FromMilliseconds(reservation));
+        var tracked = TrackAsync(server, reservation == 300 ? new IgnoreCancellation() : new WaitForGate("a"));
+        Assert.EndsWith("started", await server.NextAsync(Token));
+
+        lock (_store.Lock)
+        {
+            _store.Rows[0].Token = "another server";
+            _store.Rows[0].AvailableAt = DateTime.MaxValue;
+        }
+
+        server.Gates.Open("a");
+        Assert.EndsWith("finished", await server.NextAsync(Token));
+        await Task.Delay(300, Token);
+        Assert.False(tracked.IsCompleted);
+
+        await server.App.StopAsync(Token);
+        Assert.Equal(JobOutcome.Interrupted, await tracked);
+        Assert.Single(_store.Rows);
+    }
+
+    [Fact]
+    public async Task Error_In_The_Code_That_Is_Told_Does_Not_Fail_A_Dispatch_After_Shutdown()
+    {
+        var server = await StartAsync();
+        await server.App.StopAsync(Token);
+
+        await server.App.Services.GetRequiredService<ITrackedQueue>()
+            .EnqueueAsync(new WriteEntry("a"), static _ => throw new InvalidOperationException("Broken callback"), Token);
+
+        Assert.Single(_store.Rows);
+        Assert.Equal(["Code that was told about a finished job threw an exception."], server.Logs);
+    }
+
+    [Fact]
     public async Task Error_In_The_Code_That_Is_Told_Does_Not_Stop_The_Queue()
     {
         var server = await StartAsync(stored: false);
@@ -316,7 +392,7 @@ public sealed class QueueWorkerTests : IAsyncLifetime
         return await finished.Task.WaitAsync(Token);
     }
 
-    private async Task<Server> StartAsync(bool stored = true, Action<QueueOptions>? configure = null, int claimErrors = 0)
+    private async Task<Server> StartAsync(bool stored = true, Action<QueueOptions>? configure = null, int claimErrors = 0, int completeErrors = 0)
     {
         var logs = new QueueLogs();
         var builder = WebApplication.CreateBuilder();
@@ -325,7 +401,7 @@ public sealed class QueueWorkerTests : IAsyncLifetime
         builder.Services.AddSingleton<IJobMiddleware, CurrentTeam>();
         if (stored)
         {
-            builder.Services.AddSingleton<IQueueDriver>(new StoredDriver(_store) { ClaimErrors = claimErrors });
+            builder.Services.AddSingleton<IQueueDriver>(new StoredDriver(_store) { ClaimErrors = claimErrors, CompleteErrors = completeErrors });
         }
 
         builder.AddZtrata(options => options.UseQueue(configure ?? (static _ => { })));

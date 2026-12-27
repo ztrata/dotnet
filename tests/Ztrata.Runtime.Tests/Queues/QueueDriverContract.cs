@@ -72,7 +72,7 @@ public abstract class QueueDriverContract
         await Driver.EnqueueAsync(CreateJob("a"), Token);
         var claim = await ClaimAsync();
 
-        await (succeeded ? Driver.CompleteAsync(claim, Token) : Driver.FailAsync(claim, new InvalidOperationException("Broken"), Token));
+        Assert.True(await (succeeded ? Driver.CompleteAsync(claim, Token) : Driver.FailAsync(claim, new InvalidOperationException("Broken"), Token)));
 
         Assert.False(await Driver.IsPendingAsync("a", Token));
         Assert.False(await Driver.ExtendAsync(claim, Reservation, Token));
@@ -83,7 +83,7 @@ public abstract class QueueDriverContract
     public async Task Retry_Waits_And_Raises_The_Attempt()
     {
         await Driver.EnqueueAsync(CreateJob("a"), Token);
-        await Driver.RetryAsync(await ClaimAsync(), TimeSpan.FromMilliseconds(500), Token);
+        Assert.True(await Driver.RetryAsync(await ClaimAsync(), TimeSpan.FromMilliseconds(500), Token));
 
         Assert.True(await Driver.IsPendingAsync("a", Token));
         await AssertNothingToClaimAsync();
@@ -108,13 +108,13 @@ public abstract class QueueDriverContract
     {
         await Driver.EnqueueAsync(CreateJob("a"), Token);
         var first = await ClaimAsync();
-        await Driver.ReleaseAsync(first, Token);
+        Assert.True(await Driver.ReleaseAsync(first, Token));
 
         var second = await ClaimAsync();
         Assert.Equal(("a", 1), (second.Job.Id, second.Job.Attempt));
 
         // The first claim no longer counts.
-        await Driver.CompleteAsync(first, Token);
+        Assert.False(await Driver.CompleteAsync(first, Token));
         Assert.False(await Driver.ExtendAsync(first, Reservation, Token));
         Assert.True(await Driver.ExtendAsync(second, Reservation, Token));
     }
@@ -159,10 +159,10 @@ public abstract class StoredQueueDriverContract : QueueDriverContract
 
         // Whatever the first server does now must not affect the second.
         Assert.False(await Driver.ExtendAsync(first, Reservation, Token));
-        await Driver.CompleteAsync(first, Token);
-        await Driver.FailAsync(first, new InvalidOperationException("Broken"), Token);
-        await Driver.RetryAsync(first, TimeSpan.Zero, Token);
-        await Driver.ReleaseAsync(first, Token);
+        Assert.False(await Driver.CompleteAsync(first, Token));
+        Assert.False(await Driver.FailAsync(first, new InvalidOperationException("Broken"), Token));
+        Assert.False(await Driver.RetryAsync(first, TimeSpan.Zero, Token));
+        Assert.False(await Driver.ReleaseAsync(first, Token));
         await AssertNothingToClaimAsync();
         Assert.True(await Driver.IsPendingAsync("a", Token));
     }

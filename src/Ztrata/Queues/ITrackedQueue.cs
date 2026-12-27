@@ -25,6 +25,8 @@ public enum JobOutcome
     /// <summary>This app shut down first. A driver that stores jobs still has it, and it can run later.</summary>
     Interrupted,
 
-    /// <summary>The job finished on another server, so whether it succeeded isn't known.</summary>
+    /// <summary>
+    /// The job finished, but whether it succeeded isn't known. It ran on another server, or the driver had an error while saving the result.
+    /// </summary>
     FinishedElsewhere,
 }

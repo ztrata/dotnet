@@ -27,6 +27,7 @@ public static class JobRegistration
             failed is null ? null : (job, exception, provider, token) => failed((TJob)job, exception, provider, token)));
 
         services.AddOptions();
+        services.AddLogging();
         services.TryAddSingleton<IQueueDriver, InMemoryDriver>();
         services.TryAddSingleton<JobCatalog>();
         services.TryAddSingleton<JobTracker>();

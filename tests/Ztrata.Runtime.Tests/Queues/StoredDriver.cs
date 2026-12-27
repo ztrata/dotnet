@@ -36,6 +36,9 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     /// <summary>Makes the next claims fail, as if the database were down.</summary>
     public int ClaimErrors { get; set; }
 
+    /// <summary>Makes the next jobs that succeed fail to be saved.</summary>
+    public int CompleteErrors { get; set; }
+
     public Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
     {
         var row = new JobStore.Row { Id = job.Id, Name = job.Name, Data = job.Data, Details = new(job.Details) };
@@ -75,23 +78,24 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     public Task<bool> ExtendAsync(JobClaim claim, TimeSpan reservation, CancellationToken cancellationToken) =>
         Task.FromResult(Change(claim, row => row.AvailableAt = DateTime.UtcNow + reservation));
 
-    public Task CompleteAsync(JobClaim claim, CancellationToken cancellationToken) =>
-        ChangeAsync(claim, row => store.Rows.Remove(row));
+    public Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken) => CompleteErrors-- > 0
+        ? throw new IOException("The store is down.")
+        : ChangeAsync(claim, row => store.Rows.Remove(row));
 
-    public Task RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
+    public Task<bool> RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
     {
         row.Token = null;
         row.Attempt++;
         row.AvailableAt = DateTime.UtcNow + delay;
     });
 
-    public Task ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) => ChangeAsync(claim, static row =>
+    public Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) => ChangeAsync(claim, static row =>
     {
         row.Token = null;
         row.AvailableAt = default;
     });
 
-    public Task FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
+    public Task<bool> FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
     {
         store.Rows.Remove(row);
         store.Failed.Add((row.Name, exception.Message));
@@ -105,11 +109,7 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
         }
     }
 
-    private Task ChangeAsync(JobClaim claim, Action<JobStore.Row> change)
-    {
-        Change(claim, change);
-        return Task.CompletedTask;
-    }
+    private Task<bool> ChangeAsync(JobClaim claim, Action<JobStore.Row> change) => Task.FromResult(Change(claim, change));
 
     private bool Change(JobClaim claim, Action<JobStore.Row> change)
     {
