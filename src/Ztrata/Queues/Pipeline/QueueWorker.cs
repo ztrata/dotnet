@@ -13,6 +13,7 @@ internal sealed partial class QueueWorker(
     IEnumerable<IJobMiddleware> middleware,
     IOptions<QueueOptions> options,
     IServiceScopeFactory scopes,
+    TimeProvider clock,
     ILogger<QueueWorker> logger) : BackgroundService
 {
     /// <summary>How long the driver gets to record what happened to a job. This also has to work during shutdown.</summary>
@@ -83,7 +84,7 @@ internal sealed partial class QueueWorker(
             {
                 var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, Math.Min(errors++, 10)), MaxErrorDelay.TotalSeconds));
                 LogClaimFailed(exception, delay);
-                await Task.Delay(delay, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await Task.Delay(delay, clock, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
 
@@ -183,7 +184,7 @@ internal sealed partial class QueueWorker(
     {
         try
         {
-            using var timeout = new CancellationTokenSource(SettleTimeout);
+            using var timeout = new CancellationTokenSource(SettleTimeout, clock);
             var held = await (result.Action switch
             {
                 JobAction.Complete => driver.CompleteAsync(claim, timeout.Token),
@@ -212,7 +213,7 @@ internal sealed partial class QueueWorker(
     {
         while (true)
         {
-            await Task.Delay(CheckInterval, done).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(CheckInterval, clock, done).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (done.IsCancellationRequested)
             {
                 return;
@@ -340,7 +341,7 @@ internal sealed partial class QueueWorker(
     {
         while (true)
         {
-            await Task.Delay(CheckInterval, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(CheckInterval, clock, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (_stopping.IsCancellationRequested)
             {
                 return;

@@ -28,6 +28,7 @@ public static class JobRegistration
 
         services.AddOptions();
         services.AddLogging();
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IQueueDriver, InMemoryDriver>();
         services.TryAddSingleton<JobCatalog>();
         services.TryAddSingleton<JobTracker>();

@@ -1,8 +1,10 @@
 namespace Ztrata.Runtime.Tests;
 
 /// <summary>Stands in for a database that several servers share. It only keeps text, never the job objects.</summary>
-public sealed class JobStore
+public sealed class JobStore(TimeProvider clock)
 {
+    public DateTime Now => clock.GetUtcNow().UtcDateTime;
+
     public Lock Lock { get; } = new();
 
     public List<Row> Rows { get; } = [];

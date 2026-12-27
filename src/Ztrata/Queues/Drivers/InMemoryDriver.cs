@@ -4,12 +4,12 @@ namespace Ztrata.Queues;
 /// Holds jobs in memory, so any that haven't run are lost if the process ends.
 /// Reservations don't run out, because a job can't outlive the worker that claimed it.
 /// </summary>
-internal sealed class InMemoryDriver : IQueueDriver
+internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
 {
     private readonly Lock _lock = new();
     private readonly Queue<JobMessage> _jobs = new();
 
-    /// <summary>Failed jobs, ordered by when they are due according to <see cref="Environment.TickCount64"/>.</summary>
+    /// <summary>Failed jobs, ordered by when they are due according to <see cref="Milliseconds"/>.</summary>
     private readonly PriorityQueue<JobMessage, long> _retries = new();
 
     /// <summary>The token of the claim for each job, or null if it is waiting.</summary>
@@ -17,6 +17,9 @@ internal sealed class InMemoryDriver : IQueueDriver
 
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _closed;
+
+    /// <summary>Only good for comparing, and not affected by changes to the date or time.</summary>
+    private long Milliseconds => (long)clock.GetElapsedTime(0).TotalMilliseconds;
 
     /// <summary>How many jobs are waiting, including for a retry.</summary>
     public int Count
@@ -58,7 +61,7 @@ internal sealed class InMemoryDriver : IQueueDriver
             var wait = Timeout.InfiniteTimeSpan;
             lock (_lock)
             {
-                var now = Environment.TickCount64;
+                var now = Milliseconds;
                 var hasRetry = _retries.TryPeek(out _, out var due);
                 if (hasRetry && due <= now)
                 {
@@ -80,7 +83,7 @@ internal sealed class InMemoryDriver : IQueueDriver
 
             try
             {
-                await changed.WaitAsync(wait, cancellationToken);
+                await changed.WaitAsync(wait, clock, cancellationToken);
             }
             catch (TimeoutException)
             {
@@ -159,7 +162,7 @@ internal sealed class InMemoryDriver : IQueueDriver
             }
 
             _pending[job.Id] = null;
-            _retries.Enqueue(job, Environment.TickCount64 + (long)delay.TotalMilliseconds);
+            _retries.Enqueue(job, Milliseconds + (long)delay.TotalMilliseconds);
             SignalChange();
             return Task.FromResult(true);
         }

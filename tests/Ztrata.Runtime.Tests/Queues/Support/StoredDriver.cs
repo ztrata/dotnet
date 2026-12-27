@@ -44,10 +44,10 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
             cancellationToken.ThrowIfCancellationRequested();
             lock (store.Lock)
             {
-                if (store.Rows.Find(static row => row.AvailableAt <= DateTime.UtcNow) is { } row)
+                if (store.Rows.Find(row => row.AvailableAt <= store.Now) is { } row)
                 {
                     row.Token = Guid.NewGuid().ToString();
-                    row.AvailableAt = DateTime.UtcNow + reservation;
+                    row.AvailableAt = store.Now + reservation;
                     return new(new(row.Id, row.Name, row.Data, new Dictionary<string, string>(row.Details), row.Attempt), row.Token);
                 }
             }
@@ -57,7 +57,7 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     }
 
     public Task<bool> ExtendAsync(JobClaim claim, TimeSpan reservation, CancellationToken cancellationToken) =>
-        Task.FromResult(Change(claim, row => row.AvailableAt = DateTime.UtcNow + reservation));
+        Task.FromResult(Change(claim, row => row.AvailableAt = store.Now + reservation));
 
     public async Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken)
     {
@@ -77,7 +77,7 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     {
         row.Token = null;
         row.Attempt++;
-        row.AvailableAt = DateTime.UtcNow + delay;
+        row.AvailableAt = store.Now + delay;
     });
 
     public Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) => ChangeAsync(claim, static row =>
