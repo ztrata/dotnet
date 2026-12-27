@@ -71,7 +71,7 @@ public sealed class JobTrackingTests : QueueServerTest
     [Fact]
     public async Task Tracked_Job_Is_Not_Reported_Until_Its_Result_Is_Saved()
     {
-        var server = await StartAsync(configure: static queue => queue.Reservation = TimeSpan.FromMilliseconds(600), completeErrors: 1);
+        var server = await StartAsync(configure: static queue => queue.Reservation = TimeSpan.FromMilliseconds(600), configureDriver: static driver => driver.CompleteErrors = 1);
         var tracked = TrackAsync(server, new WriteEntry("a"));
         Assert.Equal("a", await server.NextAsync(Token));
 
@@ -120,6 +120,84 @@ public sealed class JobTrackingTests : QueueServerTest
 
         Assert.Single(Store.Rows);
         Assert.Equal(["Code that was told about a finished job threw an exception."], server.Logs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Job_That_Is_Being_Stored_During_Shutdown_Is_Only_Reported_Once_It_Is_Stored(bool stored)
+    {
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = await StartAsync(configureDriver: driver => driver.Storing = () => storing.Task);
+        var outcomes = new List<JobOutcome>();
+        var enqueuing = server.App.Services.GetRequiredService<ITrackedQueue>().EnqueueAsync(new WriteEntry("a"), outcomes.Add, Token);
+
+        await server.App.StopAsync(Token);
+        Assert.Empty(outcomes);
+
+        if (stored)
+        {
+            storing.SetResult();
+            await enqueuing;
+            Assert.Equal([JobOutcome.Interrupted], outcomes);
+        }
+        else
+        {
+            storing.SetException(new IOException("The store is down."));
+            await Assert.ThrowsAsync<IOException>(() => enqueuing);
+            Assert.Empty(outcomes);
+        }
+    }
+
+    [Fact]
+    public async Task Old_Claim_Does_Not_Affect_A_Newer_One_In_The_Same_App()
+    {
+        var claims = new List<JobClaim>();
+        var oldClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var newClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var removed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The first claim is held back before it is saved, so its reservation runs out. The second is held back after the job is gone.
+        async Task Hold(JobClaim claim, bool after)
+        {
+            bool isFirst;
+            lock (claims)
+            {
+                if (!claims.Contains(claim))
+                {
+                    claims.Add(claim);
+                }
+
+                isFirst = claims[0] == claim;
+            }
+
+            if (isFirst && !after)
+            {
+                await oldClaim.Task;
+            }
+            else if (!isFirst && after)
+            {
+                removed.SetResult();
+                await newClaim.Task;
+            }
+        }
+
+        var server = await StartAsync(
+            configure: static queue =>
+            {
+                queue.Concurrency = 2;
+                queue.Reservation = TimeSpan.FromMilliseconds(300);
+            },
+            configureDriver: driver => driver.Completing = Hold);
+        var tracked = TrackAsync(server, new WriteEntry("a"));
+        await removed.Task.WaitAsync(Token);
+
+        oldClaim.SetResult();
+        await Task.Delay(400, Token);
+        Assert.False(tracked.IsCompleted);
+
+        newClaim.SetResult();
+        Assert.Equal(JobOutcome.Succeeded, await tracked);
     }
 
     [Fact]

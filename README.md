@@ -170,7 +170,7 @@ With a driver that stores jobs:
 
 - **Jobs can run more than once**, even without `[Retry]`. If a server stops while it runs a job, another one runs it again. Write jobs so that they are safe to repeat.
 - A running job is reserved for one minute at a time, which is extended until it finishes. Change this with `queue.Reservation`.
-- Jobs are stored as JSON, so their data must be the same after it is written and read back. If it isn't, such as for a property with a private setter, dispatching the job fails.
+- Jobs are stored as JSON, so their data must be the same after it is written and read back. If it isn't, dispatching the job fails. Examples are a property with a private setter, or one declared as `object` or a base class that holds another type.
 - On shutdown, running jobs get to finish. Waiting jobs and retries stay in the queue.
 - A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called.
 

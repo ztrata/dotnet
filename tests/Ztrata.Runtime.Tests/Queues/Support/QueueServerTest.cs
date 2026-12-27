@@ -41,7 +41,7 @@ public abstract class QueueServerTest : IAsyncLifetime
         return await finished.Task.WaitAsync(Token);
     }
 
-    protected async Task<Server> StartAsync(bool stored = true, Action<QueueOptions>? configure = null, int claimErrors = 0, int completeErrors = 0)
+    protected async Task<Server> StartAsync(bool stored = true, Action<QueueOptions>? configure = null, Action<StoredDriver>? configureDriver = null)
     {
         var logs = new QueueLogs();
         var builder = WebApplication.CreateBuilder();
@@ -50,7 +50,9 @@ public abstract class QueueServerTest : IAsyncLifetime
         builder.Services.AddSingleton<IJobMiddleware, CurrentTeam>();
         if (stored)
         {
-            builder.Services.AddSingleton<IQueueDriver>(new StoredDriver(Store) { ClaimErrors = claimErrors, CompleteErrors = completeErrors });
+            var driver = new StoredDriver(Store);
+            configureDriver?.Invoke(driver);
+            builder.Services.AddSingleton<IQueueDriver>(driver);
         }
 
         builder.AddZtrata(options => options.UseQueue(configure ?? (static _ => { })));

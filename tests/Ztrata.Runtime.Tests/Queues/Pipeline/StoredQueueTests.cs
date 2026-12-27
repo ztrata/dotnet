@@ -92,7 +92,7 @@ public sealed class StoredQueueTests : QueueServerTest
     [Fact]
     public async Task Queue_Continues_After_The_Driver_Fails()
     {
-        var server = await StartAsync(claimErrors: 1);
+        var server = await StartAsync(configureDriver: static driver => driver.ClaimErrors = 1);
         await new WriteEntry("a").DispatchAsync(server.Queue, Token);
 
         Assert.Equal("a", await server.NextAsync(Token));

@@ -18,7 +18,7 @@ internal sealed class JobQueue(IQueueDriver driver, JobCatalog jobs, IEnumerable
 
         // Tracking starts first, because the job could finish before EnqueueAsync returns.
         var message = CreateMessage(job);
-        var tracked = tracker.TryAdd(message.Id, finished);
+        tracker.Add(message.Id, finished);
         try
         {
             await driver.EnqueueAsync(message, cancellationToken);
@@ -29,15 +29,8 @@ internal sealed class JobQueue(IQueueDriver driver, JobCatalog jobs, IEnumerable
             throw;
         }
 
-        if (tracked)
-        {
-            tracker.SetStored(message.Id);
-        }
-        else
-        {
-            // The job is stored by now, so an error here must not look like it wasn't.
-            tracker.Report(finished, JobOutcome.Interrupted);
-        }
+        // The job is stored by now, so an error in the callback must not look like it wasn't.
+        tracker.Report(tracker.SetStored(message.Id), JobOutcome.Interrupted);
     }
 
     private JobMessage CreateMessage(IShouldQueue job)

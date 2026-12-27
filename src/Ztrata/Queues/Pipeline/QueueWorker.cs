@@ -134,7 +134,7 @@ internal sealed partial class QueueWorker(
     /// <summary>Runs the job on another thread, so that one that blocks doesn't hold up the others.</summary>
     private void Start(JobClaim claim, CancellationToken cancellationToken)
     {
-        tracker.SetRunning(claim.Job.Id, true);
+        tracker.SetRunning(claim);
         _running.Add(Task.Run(() => RunAsync(claim, cancellationToken), CancellationToken.None));
     }
 
@@ -160,7 +160,7 @@ internal sealed partial class QueueWorker(
         if (result.Outcome is null)
         {
             // From here on, another server can finish the job.
-            tracker.SetRunning(claim.Job.Id, false);
+            tracker.SetStopped(claim);
         }
 
         var settled = await SettleAsync(claim, result);
@@ -173,7 +173,7 @@ internal sealed partial class QueueWorker(
             else
             {
                 // The job may run again, so it stays tracked until it is known to have finished.
-                tracker.SetRunning(claim.Job.Id, false);
+                tracker.SetStopped(claim);
             }
         }
     }

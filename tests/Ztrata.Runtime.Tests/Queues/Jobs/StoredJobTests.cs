@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Ztrata.Queues;
 using Ztrata.Runtime.Tests.Jobs;
@@ -70,6 +72,42 @@ public sealed class StoredJobTests : QueueServerTest
         Assert.Contains("'Value' is different after it is read back", error.Message);
         Assert.DoesNotContain("42", error.Message);
         Assert.Empty(Store.Rows);
+    }
+
+    public static TheoryData<HoldAny, string> LostTypes => new()
+    {
+        { new(Value: "secret"), "'Value' holds a 'System.String', but would be read back as a 'System.Text.Json.JsonElement'" },
+        { new(Shape: new Circle("red")), "'Shape' holds a" },
+        { new(Shapes: [new("red"), new Circle("red")]), "'Shapes[]' holds a" },
+        { new(Values: new() { ["secret"] = 1 }), "'Values[]' holds a" },
+    };
+
+    [Theory]
+    [MemberData(nameof(LostTypes), DisableDiscoveryEnumeration = true)]
+    public async Task Job_That_Would_Lose_A_Type_Fails_When_It_Is_Dispatched(HoldAny job, string message)
+    {
+        var server = await StartAsync();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => job.DispatchAsync(server.Queue, Token));
+
+        Assert.Contains(message, error.Message);
+        Assert.DoesNotContain("secret", error.Message);
+        Assert.Empty(Store.Rows);
+    }
+
+    [Fact]
+    public async Task Stored_Job_Can_Hold_Types_That_Are_Kept()
+    {
+        var server = await StartAsync();
+        await new HoldKeptTypes(
+            "text",
+            new Dog(),
+            new[] { new Shape("red") },
+            new ConcurrentDictionary<string, Shape> { ["a"] = new("green"), ["b"] = new("blue") },
+            new JsonObject { ["x"] = 1 },
+            (1, "one")).DispatchAsync(server.Queue, Token);
+
+        Assert.Equal("String Dog red blue 1 (1, one)", await server.NextAsync(Token));
     }
 
     [Fact]

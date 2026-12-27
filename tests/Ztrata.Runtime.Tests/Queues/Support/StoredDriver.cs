@@ -11,15 +11,24 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     /// <summary>Makes the next jobs that succeed fail to be saved.</summary>
     public int CompleteErrors { get; set; }
 
-    public Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
+    /// <summary>Runs before a job is stored.</summary>
+    public Func<Task>? Storing { get; set; }
+
+    /// <summary>Runs before and after a job that succeeded is removed.</summary>
+    public Func<JobClaim, bool, Task>? Completing { get; set; }
+
+    public async Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
     {
+        if (Storing is { } storing)
+        {
+            await storing();
+        }
+
         var row = new JobStore.Row { Id = job.Id, Name = job.Name, Data = job.Data, Details = new(job.Details) };
         lock (store.Lock)
         {
             store.Rows.Add(row);
         }
-
-        return Task.CompletedTask;
     }
 
     public async Task<JobClaim> ClaimAsync(TimeSpan reservation, CancellationToken cancellationToken)
@@ -50,9 +59,19 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     public Task<bool> ExtendAsync(JobClaim claim, TimeSpan reservation, CancellationToken cancellationToken) =>
         Task.FromResult(Change(claim, row => row.AvailableAt = DateTime.UtcNow + reservation));
 
-    public Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken) => CompleteErrors-- > 0
-        ? throw new IOException("The store is down.")
-        : ChangeAsync(claim, row => store.Rows.Remove(row));
+    public async Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken)
+    {
+        if (CompleteErrors > 0)
+        {
+            CompleteErrors--;
+            throw new IOException("The store is down.");
+        }
+
+        await (Completing?.Invoke(claim, false) ?? Task.CompletedTask);
+        var held = Change(claim, row => store.Rows.Remove(row));
+        await (Completing?.Invoke(claim, true) ?? Task.CompletedTask);
+        return held;
+    }
 
     public Task<bool> RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
     {
