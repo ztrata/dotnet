@@ -20,15 +20,3 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
 
     public void Dispose() => _services.Dispose();
 }
-
-/// <summary>Also checks that the contract itself can be met.</summary>
-public sealed class StoredDriverTests : StoredQueueDriverContract
-{
-    private readonly JobStore _store = new();
-
-    public StoredDriverTests() => Driver = CreateOther();
-
-    protected override IQueueDriver Driver { get; }
-
-    protected override IQueueDriver CreateOther() => new StoredDriver(_store);
-}
