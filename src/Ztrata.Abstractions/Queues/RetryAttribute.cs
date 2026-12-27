@@ -1,7 +1,7 @@
 namespace Ztrata.Queues;
 
 /// <summary>
-/// Runs a job again if it throws. The same job object is reused, with new services each time.
+/// Runs a job again if it throws, with new services each time. Jobs in memory reuse the same job object.
 /// Only use this on jobs that are safe to run more than once.
 /// </summary>
 /// <param name="times">How many times to retry after the first attempt.</param>

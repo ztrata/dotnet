@@ -1,0 +1,173 @@
+namespace Ztrata.Queues;
+
+/// <summary>
+/// Holds jobs in memory, so any that haven't run are lost if the process ends.
+/// Reservations don't run out, because a job can't outlive the worker that claimed it.
+/// </summary>
+internal sealed class InMemoryDriver : IQueueDriver
+{
+    private readonly Lock _lock = new();
+    private readonly Queue<JobMessage> _jobs = new();
+
+    /// <summary>Failed jobs, ordered by when they are due according to <see cref="Environment.TickCount64"/>.</summary>
+    private readonly PriorityQueue<JobMessage, long> _retries = new();
+
+    /// <summary>The token of the claim for each job, or null if it is waiting.</summary>
+    private readonly Dictionary<string, string?> _pending = [];
+
+    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _closed;
+
+    /// <summary>How many jobs are waiting, including for a retry.</summary>
+    public int Count
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _jobs.Count + _retries.Count;
+            }
+        }
+    }
+
+    public Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_lock)
+        {
+            if (_closed)
+            {
+                throw new InvalidOperationException($"'{job.Name}' cannot be queued because the app has shut down its queue.");
+            }
+
+            _pending.Add(job.Id, null);
+            _jobs.Enqueue(job);
+            SignalChange();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public async Task<JobClaim> ClaimAsync(TimeSpan reservation, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            Task changed;
+            var wait = Timeout.InfiniteTimeSpan;
+            lock (_lock)
+            {
+                var now = Environment.TickCount64;
+                var hasRetry = _retries.TryPeek(out _, out var due);
+                if (hasRetry && due <= now)
+                {
+                    return Claim(_retries.Dequeue());
+                }
+
+                if (_jobs.TryDequeue(out var job))
+                {
+                    return Claim(job);
+                }
+
+                if (hasRetry)
+                {
+                    wait = TimeSpan.FromMilliseconds(due - now);
+                }
+
+                changed = _changed.Task;
+            }
+
+            try
+            {
+                await changed.WaitAsync(wait, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Claims a job without waiting. Retries come last, but don't have to be due.</summary>
+    public JobClaim? ClaimRemaining()
+    {
+        lock (_lock)
+        {
+            return _jobs.TryDequeue(out var job) || _retries.TryDequeue(out job, out _) ? Claim(job) : null;
+        }
+    }
+
+    /// <summary>Rejects any further jobs. Those already queued can still be claimed.</summary>
+    public void Close()
+    {
+        lock (_lock)
+        {
+            _closed = true;
+        }
+    }
+
+    public Task<bool> ExtendAsync(JobClaim claim, TimeSpan reservation, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(IsHeld(claim));
+        }
+    }
+
+    public Task<bool> CompleteAsync(JobClaim claim, CancellationToken cancellationToken) => RemoveAsync(claim);
+
+    public Task<bool> FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken) => RemoveAsync(claim);
+
+    public Task<bool> RetryAsync(JobClaim claim, TimeSpan delay, CancellationToken cancellationToken) =>
+        PutBackAsync(claim, claim.Job.Next(), delay);
+
+    public Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) =>
+        PutBackAsync(claim, claim.Job, TimeSpan.Zero);
+
+    public Task<bool> IsPendingAsync(string id, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_pending.ContainsKey(id));
+        }
+    }
+
+    private JobClaim Claim(JobMessage job)
+    {
+        var claim = new JobClaim(job, Guid.NewGuid().ToString("N"));
+        _pending[job.Id] = claim.Token;
+        return claim;
+    }
+
+    private bool IsHeld(JobClaim claim) => _pending.TryGetValue(claim.Job.Id, out var token) && token == claim.Token;
+
+    private Task<bool> RemoveAsync(JobClaim claim)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(IsHeld(claim) && _pending.Remove(claim.Job.Id));
+        }
+    }
+
+    private Task<bool> PutBackAsync(JobClaim claim, JobMessage job, TimeSpan delay)
+    {
+        lock (_lock)
+        {
+            if (!IsHeld(claim))
+            {
+                return Task.FromResult(false);
+            }
+
+            _pending[job.Id] = null;
+            _retries.Enqueue(job, Environment.TickCount64 + (long)delay.TotalMilliseconds);
+            SignalChange();
+            return Task.FromResult(true);
+        }
+    }
+
+    private void SignalChange()
+    {
+        _changed.TrySetResult();
+        _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+}

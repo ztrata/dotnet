@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -19,26 +20,32 @@ public static class JobRegistration
     {
         services.AddSingleton(new JobHandler(
             typeof(TJob),
+            GetName(typeof(TJob)),
             (job, provider, token) => handle((TJob)job, provider, token),
             retries,
             delay,
             failed is null ? null : (job, exception, provider, token) => failed((TJob)job, exception, provider, token)));
 
-        services.TryAddSingleton<InMemoryQueue>();
-        services.TryAddSingleton<IQueue>(static provider => provider.GetRequiredService<InMemoryQueue>());
+        services.AddOptions();
+        services.AddLogging();
+        services.TryAddSingleton<IQueueDriver, InMemoryDriver>();
+        services.TryAddSingleton<JobCatalog>();
+        services.TryAddSingleton<JobTracker>();
+        services.TryAddSingleton<JobQueue>();
+        services.TryAddSingleton<IQueue>(static provider => provider.GetRequiredService<JobQueue>());
+        services.TryAddSingleton<ITrackedQueue>(static provider => provider.GetRequiredService<JobQueue>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, QueueWorker>());
     }
-}
 
-/// <summary>Knows how to run one type of job.</summary>
-internal sealed record JobHandler(
-    Type JobType,
-    Func<IShouldQueue, IServiceProvider, CancellationToken, Task> HandleAsync,
-    int Retries,
-    int Delay,
-    Func<IShouldQueue, Exception, IServiceProvider, CancellationToken, Task>? FailedAsync)
-{
-    /// <summary>How long to wait after an attempt has failed. Doubles each time, up to one day.</summary>
-    public TimeSpan GetDelay(int attempt) =>
-        TimeSpan.FromSeconds(Math.Min(Delay * Math.Pow(2, attempt - 1), TimeSpan.SecondsPerDay));
+    private static string GetName(Type type)
+    {
+        if (type.GetCustomAttribute<JobNameAttribute>(inherit: false) is not { } attribute)
+        {
+            return type.FullName!;
+        }
+
+        return !string.IsNullOrWhiteSpace(attribute.Name)
+            ? attribute.Name
+            : throw new InvalidOperationException($"The [JobName] of '{type}' is empty.");
+    }
 }

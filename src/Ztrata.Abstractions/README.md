@@ -13,7 +13,7 @@ dotnet add package Ztrata.Abstractions --prerelease
 | Namespace | Types |
 |---|---|
 | `Ztrata.DependencyInjection` | `[Scoped]`, `[Singleton]` and `[Transient]`, which register a class as a service |
-| `Ztrata.Queues` | `IShouldQueue`, `IQueue` and `[Retry]`, for background jobs |
+| `Ztrata.Queues` | `IShouldQueue`, `IQueue`, `[Retry]` and `[JobName]`, for background jobs |
 | `Ztrata.Validation` | `IShouldValidate` and `ValidationErrors`, for validation rules that need a service |
 
 This package has no behavior of its own. The source generator in `Ztrata` does the work.
