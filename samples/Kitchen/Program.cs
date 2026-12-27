@@ -6,14 +6,12 @@ builder.AddZtrata(options =>
 {
   options.UseData<ApplicationDbContext>(db 
     => db.UseSqlite(builder.Configuration.GetConnectionString("Kitchen") ?? "Data Source=kitchen.db"));
+
+  // If kitchen.db was made before this sample had migrations, delete it once. Its tables came from EnsureCreated().
+  options.MigrateAtStartup();
 });
 
 var app = builder.Build();
-
-using (var scope = app.Services.CreateScope())
-{
-  scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();
-}
 
 app.UseZtrata();
 

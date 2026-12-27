@@ -206,6 +206,13 @@ Register the context in `Program.cs`:
 builder.AddZtrata(options => options.UseData<AppDb>(db => db.UseSqlite("Data Source=app.db")));
 ```
 
+Then create its tables with a [migration](#migrations):
+
+```sh
+dotnet ef migrations add Initial
+ztrata migrate
+```
+
 Models work with an ordinary `DbContext`, so LINQ queries are the same as ever:
 
 ```csharp
@@ -373,6 +380,7 @@ public class PostSeeder : IDatabaseSeeder
 ```
 
 ```sh
+ztrata migrate             # Creates the tables
 ztrata db:seed             # Every seeder
 ztrata db:seed PostSeeder  # Only this one
 ```
