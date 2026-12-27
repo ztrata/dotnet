@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
+using Ztrata.Commands;
 
 namespace Ztrata.Data.Seeding;
 
@@ -12,10 +11,14 @@ public static class SeederRegistration
     /// <summary>Called even if there are no seeders, so that <c>ztrata db:seed</c> can say so.</summary>
     public static void AddSeeding(IServiceCollection services)
     {
-        if (SeedCommand.IsRequested)
+        // Versions of the tool before 'ZTRATA_COMMAND' set this instead. The app would start and never finish.
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ZTRATA_SEED")))
         {
-            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, SeedCommand>());
+            throw new InvalidOperationException(
+                "The 'ztrata' tool is too old for this app. Update it with 'dotnet tool update Ztrata.Cli --prerelease', and add '--global' if it is a global tool.");
         }
+
+        services.AddAppCommand<SeedCommand>("db:seed");
     }
 
     public static void AddSeeder<TSeeder>(
