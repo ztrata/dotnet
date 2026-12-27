@@ -130,7 +130,15 @@ Dispatch it from anywhere you can inject `IQueue`:
 await new SendWelcomeEmail(user.Id).DispatchAsync(queue);
 ```
 
-Jobs run one at a time, in order, each in its own service scope. The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
+Jobs run one at a time, in order, each in its own service scope. To run several at once, so that a slow one doesn't hold up the rest, raise the limit:
+
+```csharp
+builder.AddZtrata(options => options.UseQueue(queue => queue.Concurrency = 4));
+```
+
+With more than one, jobs may not run or finish in the order they were dispatched. Jobs waiting for a retry don't count towards the limit.
+
+The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
 
 A job that throws is logged. To run it again, add `[Retry]`:
 
@@ -149,6 +157,29 @@ public async Task FailedAsync(Exception exception, IAlerts alerts, CancellationT
 ```
 
 It is not called for jobs that are cancelled or lost because the app shut down.
+
+#### Storing Jobs Elsewhere
+
+Jobs are kept in memory unless you register another `IQueueDriver`, which can store them so that they survive a crash or are shared between servers:
+
+```csharp
+builder.Services.AddSingleton<IQueueDriver, MyDriver>();
+```
+
+With a driver that stores jobs:
+
+- **Jobs can run more than once**, even without `[Retry]`. If a server stops while it runs a job, another one runs it again. Write jobs so that they are safe to repeat.
+- A running job is reserved for one minute at a time, which is extended until it finishes. Change this with `queue.Reservation`.
+- Jobs are stored as JSON, so their data must be able to be written and read back. If it can't, dispatching the job fails.
+- On shutdown, running jobs get to finish. Waiting jobs and retries stay in the queue.
+- A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called.
+
+Jobs are stored under the full name of their class. To rename or move a class without stranding jobs that are already queued, give it a name that stays the same:
+
+```csharp
+[JobName("send-welcome-email")]
+public record SendWelcomeEmail(int UserId) : IShouldQueue
+```
 
 ## Database Models
 

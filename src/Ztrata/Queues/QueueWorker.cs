@@ -1,20 +1,40 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Ztrata.Queues;
 
-/// <summary>Runs queued jobs one at a time, in the order they were dispatched. Jobs waiting for a retry don't hold up the rest.</summary>
-internal sealed partial class QueueWorker(InMemoryQueue queue, IServiceScopeFactory scopes, ILogger<QueueWorker> logger) : BackgroundService
+/// <summary>Claims jobs from the driver and runs them, up to a limit at once. Jobs waiting for a retry don't count towards it.</summary>
+internal sealed partial class QueueWorker(
+    IQueueDriver driver,
+    JobCatalog jobs,
+    JobTracker tracker,
+    IEnumerable<IJobMiddleware> middleware,
+    IOptions<QueueOptions> options,
+    IServiceScopeFactory scopes,
+    ILogger<QueueWorker> logger) : BackgroundService
 {
-    private readonly CancellationTokenSource _stopping = new();
+    /// <summary>How long the driver gets to record what happened to a job. This also has to work during shutdown.</summary>
+    private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(10);
 
-    /// <summary>Failed jobs, ordered by when they are due according to <see cref="Environment.TickCount64"/>.</summary>
-    private readonly PriorityQueue<QueuedJob, long> _retries = new();
+    private static readonly TimeSpan MaxErrorDelay = TimeSpan.FromSeconds(30);
+
+    private readonly CancellationTokenSource _stopping = new();
+    private readonly IJobMiddleware[] _middleware = [.. middleware];
+    private readonly HashSet<Task> _running = [];
+    private readonly int _concurrency = options.Value.Concurrency;
+    private readonly TimeSpan _reservation = options.Value.Reservation;
+
+    /// <summary>Set if jobs are lost when the app stops, so as many as possible should run first.</summary>
+    private readonly InMemoryDriver? _memory = driver as InMemoryDriver;
+
+    /// <summary>How often to extend reservations and to check on jobs that other servers may have run.</summary>
+    private TimeSpan CheckInterval => TimeSpan.FromMilliseconds(Math.Max(1, _reservation.TotalMilliseconds / 3));
 
     /// <summary>
-    /// Lets queued jobs finish, and gives those waiting for a retry one last attempt.
-    /// If the host's shutdown timeout runs out first, the current job is cancelled.
+    /// Lets running jobs finish. Jobs in memory would be lost, so those also get to run, and those waiting for a retry get one last attempt.
+    /// If the host's shutdown timeout runs out first, running jobs are cancelled.
     /// </summary>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -27,137 +47,341 @@ internal sealed partial class QueueWorker(InMemoryQueue queue, IServiceScopeFact
         // This is what cancels the token passed to jobs.
         await base.StopAsync(cancellationToken);
 
-        var lost = queue.Jobs.Count + _retries.Count;
-        if (lost > 0)
+        if (_memory?.Count is > 0 and var lost)
         {
             LogLost(lost);
         }
+
+        CloseTracker();
     }
 
     public override void Dispose()
     {
         base.Dispose();
         _stopping.Cancel();
+        CloseTracker();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Jobs in memory can't be run by another server.
+        var checking = _memory is null ? CheckTrackedJobsAsync() : Task.CompletedTask;
+
+        var errors = 0;
         while (!_stopping.IsCancellationRequested)
         {
-            if (TryTakeDueRetry(out var queued) || queue.Jobs.TryRead(out queued))
+            await WaitForSlotAsync();
+            try
             {
-                await RunAsync(queued, stoppingToken);
+                Start(await driver.ClaimAsync(_reservation, _stopping.Token), stoppingToken);
+                errors = 0;
+            }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+            {
+            }
+            catch (Exception exception)
+            {
+                var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, Math.Min(errors++, 10)), MaxErrorDelay.TotalSeconds));
+                LogClaimFailed(exception, delay);
+                await Task.Delay(delay, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+
+        if (_memory is not null)
+        {
+            // The queue stays open at first, so a job that is finishing can still dispatch another.
+            await DrainAsync(_memory, stoppingToken);
+            _memory.Close();
+            await DrainAsync(_memory, stoppingToken);
+        }
+
+        await Task.WhenAll(_running);
+        await checking;
+    }
+
+    /// <summary>Runs everything that is left in memory, without waiting for retries to be due.</summary>
+    private async Task DrainAsync(InMemoryDriver memory, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            await WaitForSlotAsync();
+            if (!cancellationToken.IsCancellationRequested && memory.ClaimRemaining() is { } claim)
+            {
+                Start(claim, cancellationToken);
+            }
+            else if (_running.Count > 0)
+            {
+                // A job that is still running can add another.
+                await Task.WhenAny(_running);
             }
             else
             {
-                await WaitForWorkAsync();
+                return;
             }
         }
-
-        // The queue stays open at first, so a job that is finishing can still dispatch another.
-        await DrainAsync(stoppingToken);
-        queue.Close();
-        await DrainAsync(stoppingToken);
     }
 
-    private bool TryTakeDueRetry(out QueuedJob queued)
+    private async Task WaitForSlotAsync()
     {
-        if (_retries.TryPeek(out queued, out var due) && due <= Environment.TickCount64)
+        _running.RemoveWhere(static task => task.IsCompleted);
+        while (_running.Count >= _concurrency)
         {
-            _retries.Dequeue();
-            return true;
+            await Task.WhenAny(_running);
+            _running.RemoveWhere(static task => task.IsCompleted);
         }
-
-        return false;
     }
 
-    /// <summary>Waits until a job is dispatched, a retry is due or the app is stopping.</summary>
-    private async Task WaitForWorkAsync()
+    /// <summary>Runs the job on another thread, so that one that blocks doesn't hold up the others.</summary>
+    private void Start(JobClaim claim, CancellationToken cancellationToken)
     {
-        using var wake = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
-        if (_retries.TryPeek(out _, out var due))
+        tracker.SetRunning(claim.Job.Id, true);
+        _running.Add(Task.Run(() => RunAsync(claim, cancellationToken), CancellationToken.None));
+    }
+
+    /// <summary>Runs a job, then tells the driver and anyone tracking it. Never throws.</summary>
+    private async Task RunAsync(JobClaim claim, CancellationToken cancellationToken)
+    {
+        using var lost = new CancellationTokenSource();
+        using var done = new CancellationTokenSource();
+        var extending = ExtendAsync(claim, lost, done.Token);
+
+        var result = await AttemptAsync(claim.Job, lost.Token, cancellationToken);
+
+        // This has to stop first. Otherwise, it could find that the claim is gone because the job has just finished.
+        await done.CancelAsync();
+        await extending;
+
+        if (result.Outcome is null)
         {
-            wake.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, due - Environment.TickCount64)));
+            // From here on, another server can finish the job.
+            tracker.SetRunning(claim.Job.Id, false);
         }
 
         try
         {
-            await queue.Jobs.WaitToReadAsync(wake.Token);
-        }
-        catch (OperationCanceledException) when (wake.IsCancellationRequested)
-        {
-        }
-    }
-
-    /// <summary>Runs everything that is left, without waiting for retries to be due.</summary>
-    private async Task DrainAsync(CancellationToken cancellationToken)
-    {
-        while (!cancellationToken.IsCancellationRequested
-            && (queue.Jobs.TryRead(out var queued) || _retries.TryDequeue(out queued, out _)))
-        {
-            await RunAsync(queued, cancellationToken);
-        }
-    }
-
-    private async Task RunAsync(QueuedJob queued, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            await queued.Handler.HandleAsync(queued.Job, scope.ServiceProvider, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            LogCancelled(queued.Handler.JobType);
+            using var timeout = new CancellationTokenSource(SettleTimeout);
+            await (result.Action switch
+            {
+                JobAction.Complete => driver.CompleteAsync(claim, timeout.Token),
+                JobAction.Retry => driver.RetryAsync(claim, result.Delay, timeout.Token),
+                JobAction.Release when _memory is null => driver.ReleaseAsync(claim, timeout.Token),
+                JobAction.Fail => driver.FailAsync(claim, result.Exception!, timeout.Token),
+                _ => Task.CompletedTask,
+            });
         }
         catch (Exception exception)
         {
-            await HandleFailureAsync(queued, exception, cancellationToken);
+            LogSettleFailed(exception, claim.Job.Name);
+        }
+
+        if (result.Outcome is { } outcome)
+        {
+            Report(tracker.Remove(claim.Job.Id), outcome);
         }
     }
 
-    private async Task HandleFailureAsync(QueuedJob queued, Exception exception, CancellationToken cancellationToken)
+    /// <summary>Keeps the job reserved while it runs.</summary>
+    private async Task ExtendAsync(JobClaim claim, CancellationTokenSource lost, CancellationToken done)
     {
-        var (job, handler, attempt) = queued;
-
-        // Retrying during shutdown would use up the remaining attempts without any delay between them.
-        if (attempt > handler.Retries || _stopping.IsCancellationRequested)
+        while (true)
         {
-            LogFailed(exception, handler.JobType, attempt);
-            if (handler.FailedAsync is { } failed)
+            await Task.Delay(CheckInterval, done).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (done.IsCancellationRequested)
             {
-                await RunFailedAsync(job, handler.JobType, failed, exception, cancellationToken);
+                return;
             }
 
-            return;
+            try
+            {
+                if (!await driver.ExtendAsync(claim, _reservation, done))
+                {
+                    LogReservationLost(claim.Job.Name);
+                    await lost.CancelAsync();
+                    return;
+                }
+            }
+            catch (Exception exception)
+            {
+                if (!done.IsCancellationRequested)
+                {
+                    LogExtendFailed(exception, claim.Job.Name);
+                }
+            }
         }
-
-        var delay = handler.GetDelay(attempt);
-        _retries.Enqueue(queued with { Attempt = attempt + 1 }, Environment.TickCount64 + (long)delay.TotalMilliseconds);
-        LogRetrying(exception, handler.JobType, attempt, delay);
     }
 
-    private async Task RunFailedAsync(
-        IShouldQueue job,
+    /// <param name="lost">Cancelled if another server may have claimed the job.</param>
+    /// <param name="stopping">Cancelled if the app has run out of time to shut down.</param>
+    private async Task<JobResult> AttemptAsync(JobMessage message, CancellationToken lost, CancellationToken stopping)
+    {
+        if (jobs.Find(message.Name) is not { } handler)
+        {
+            LogUnknown(message.Name);
+            return JobResult.Failed(new InvalidOperationException($"The app has no job named '{message.Name}'."));
+        }
+
+        IShouldQueue job;
+        try
+        {
+            job = message.Read(handler.JobType);
+        }
+        catch (Exception exception)
+        {
+            LogUnreadable(exception, handler.JobType);
+            return JobResult.Failed(exception);
+        }
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lost, stopping);
+        try
+        {
+            await InvokeAsync(message, services => handler.HandleAsync(job, services, cancellation.Token), cancellation.Token);
+            return JobResult.Succeeded;
+        }
+        catch (Exception) when (lost.IsCancellationRequested)
+        {
+            return JobResult.Lost;
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            LogCancelled(handler.JobType);
+            return JobResult.Interrupted;
+        }
+        catch (Exception exception)
+        {
+            // Retrying jobs in memory during shutdown would use up the remaining attempts without any delay between them.
+            if (message.Attempt <= handler.Retries && !(_memory is not null && _stopping.IsCancellationRequested))
+            {
+                var delay = handler.GetDelay(message.Attempt);
+                LogRetrying(exception, handler.JobType, message.Attempt, delay);
+                return JobResult.Retry(delay);
+            }
+
+            LogFailed(exception, handler.JobType, message.Attempt);
+            return handler.FailedAsync is { } failed
+                ? await RunFailedAsync(message, handler.JobType, services => failed(job, exception, services, cancellation.Token), exception, lost, stopping, cancellation.Token)
+                : JobResult.Failed(exception);
+        }
+    }
+
+    private async Task<JobResult> RunFailedAsync(
+        JobMessage message,
         Type jobType,
-        Func<IShouldQueue, Exception, IServiceProvider, CancellationToken, Task> failed,
+        Func<IServiceProvider, Task> failed,
         Exception exception,
+        CancellationToken lost,
+        CancellationToken stopping,
         CancellationToken cancellationToken)
     {
         try
         {
             // The failed attempt may have left its services in a bad state, so these are new.
-            await using var scope = scopes.CreateAsyncScope();
-            await failed(job, exception, scope.ServiceProvider, cancellationToken);
+            await InvokeAsync(message, failed, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (lost.IsCancellationRequested)
+        {
+            return JobResult.Lost;
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
             LogCancelled(jobType);
+            return JobResult.Interrupted;
         }
         catch (Exception failedException)
         {
             LogFailedAsyncThrew(failedException, jobType);
         }
+
+        return JobResult.Failed(exception);
+    }
+
+    private async Task InvokeAsync(JobMessage message, Func<IServiceProvider, Task> run, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var context = new JobContext(message, scope.ServiceProvider, cancellationToken);
+        var next = () => run(context.Services);
+        foreach (var item in _middleware.Reverse())
+        {
+            var inner = next;
+            next = () => item.InvokeAsync(context, inner);
+        }
+
+        await next();
+    }
+
+    /// <summary>Finds out when jobs that were dispatched here have finished on another server.</summary>
+    private async Task CheckTrackedJobsAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(CheckInterval, _stopping.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (_stopping.IsCancellationRequested)
+            {
+                return;
+            }
+
+            try
+            {
+                foreach (var id in tracker.GetWaiting())
+                {
+                    // The job may have started here in the meantime, which then reports the outcome.
+                    if (!await driver.IsPendingAsync(id, _stopping.Token))
+                    {
+                        Report(tracker.Remove(id, unlessRunning: true), JobOutcome.FinishedElsewhere);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                if (!_stopping.IsCancellationRequested)
+                {
+                    LogCheckFailed(exception);
+                }
+            }
+        }
+    }
+
+    private void CloseTracker()
+    {
+        foreach (var finished in tracker.Close())
+        {
+            Report(finished, JobOutcome.Interrupted);
+        }
+    }
+
+    private void Report(Action<JobOutcome>? finished, JobOutcome outcome)
+    {
+        try
+        {
+            finished?.Invoke(outcome);
+        }
+        catch (Exception exception)
+        {
+            LogReportFailed(exception);
+        }
+    }
+
+    private enum JobAction
+    {
+        None,
+        Complete,
+        Retry,
+        Release,
+        Fail,
+    }
+
+    /// <summary>What to tell the driver, and the outcome if the job has finished as far as this app is concerned.</summary>
+    private readonly record struct JobResult(JobAction Action, JobOutcome? Outcome, TimeSpan Delay = default, Exception? Exception = null)
+    {
+        public static JobResult Succeeded => new(JobAction.Complete, JobOutcome.Succeeded);
+
+        public static JobResult Interrupted => new(JobAction.Release, JobOutcome.Interrupted);
+
+        /// <summary>Another server has the job now, so there is nothing to tell the driver.</summary>
+        public static JobResult Lost => new(JobAction.None, null);
+
+        public static JobResult Failed(Exception exception) => new(JobAction.Fail, JobOutcome.Failed, Exception: exception);
+
+        public static JobResult Retry(TimeSpan delay) => new(JobAction.Retry, null, delay);
     }
 
     // Only the type is logged, because a job's data may be private.
@@ -175,4 +399,28 @@ internal sealed partial class QueueWorker(InMemoryQueue queue, IServiceScopeFact
 
     [LoggerMessage(5, LogLevel.Error, "FailedAsync of job {Job} threw an exception.")]
     private partial void LogFailedAsyncThrew(Exception exception, Type job);
+
+    [LoggerMessage(6, LogLevel.Error, "The queue has a job named {Job}, which the app doesn't have. It was marked as failed.")]
+    private partial void LogUnknown(string job);
+
+    [LoggerMessage(7, LogLevel.Error, "Job {Job} could not be read from the queue. It was marked as failed.")]
+    private partial void LogUnreadable(Exception exception, Type job);
+
+    [LoggerMessage(8, LogLevel.Error, "The queue could not look for jobs. It will try again in {Delay}.")]
+    private partial void LogClaimFailed(Exception exception, TimeSpan delay);
+
+    [LoggerMessage(9, LogLevel.Error, "The queue could not save what happened to job {Job}, so it may run again.")]
+    private partial void LogSettleFailed(Exception exception, string job);
+
+    [LoggerMessage(10, LogLevel.Warning, "The queue could not extend the reservation of job {Job}.")]
+    private partial void LogExtendFailed(Exception exception, string job);
+
+    [LoggerMessage(11, LogLevel.Warning, "The reservation of job {Job} ran out, so it was cancelled here. Another server can run it.")]
+    private partial void LogReservationLost(string job);
+
+    [LoggerMessage(12, LogLevel.Warning, "The queue could not check whether jobs have finished on another server.")]
+    private partial void LogCheckFailed(Exception exception);
+
+    [LoggerMessage(13, LogLevel.Error, "Code that was told about a finished job threw an exception.")]
+    private partial void LogReportFailed(Exception exception);
 }

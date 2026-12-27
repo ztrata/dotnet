@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -19,20 +20,40 @@ public static class JobRegistration
     {
         services.AddSingleton(new JobHandler(
             typeof(TJob),
+            GetName(typeof(TJob)),
             (job, provider, token) => handle((TJob)job, provider, token),
             retries,
             delay,
             failed is null ? null : (job, exception, provider, token) => failed((TJob)job, exception, provider, token)));
 
-        services.TryAddSingleton<InMemoryQueue>();
-        services.TryAddSingleton<IQueue>(static provider => provider.GetRequiredService<InMemoryQueue>());
+        services.AddOptions();
+        services.TryAddSingleton<IQueueDriver, InMemoryDriver>();
+        services.TryAddSingleton<JobCatalog>();
+        services.TryAddSingleton<JobTracker>();
+        services.TryAddSingleton<JobQueue>();
+        services.TryAddSingleton<IQueue>(static provider => provider.GetRequiredService<JobQueue>());
+        services.TryAddSingleton<ITrackedQueue>(static provider => provider.GetRequiredService<JobQueue>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, QueueWorker>());
+    }
+
+    private static string GetName(Type type)
+    {
+        if (type.GetCustomAttribute<JobNameAttribute>(inherit: false) is not { } attribute)
+        {
+            return type.FullName!;
+        }
+
+        return !string.IsNullOrWhiteSpace(attribute.Name)
+            ? attribute.Name
+            : throw new InvalidOperationException($"The [JobName] of '{type}' is empty.");
     }
 }
 
 /// <summary>Knows how to run one type of job.</summary>
+/// <param name="Name">What the job is stored under.</param>
 internal sealed record JobHandler(
     Type JobType,
+    string Name,
     Func<IShouldQueue, IServiceProvider, CancellationToken, Task> HandleAsync,
     int Retries,
     int Delay,
