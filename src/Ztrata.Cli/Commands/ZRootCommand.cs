@@ -13,6 +13,7 @@ public sealed class ZRootCommand : RootCommand
         Add(new MakeServiceCommand(directory));
         Add(new MakeJobCommand(directory));
         Add(new MakeFactoryCommand(directory));
+        Add(new MakeMigrationCommand(directory));
         Add(new DbSeedCommand(directory));
         Add(new MigrateCommand(directory));
         Add(new MigrateStatusCommand(directory));

@@ -16,10 +16,7 @@ internal abstract class AppCommand : ZCommand
     private readonly string _package;
     private readonly string _failure;
     private readonly Option<bool>? _force;
-    private readonly Option<string?> _framework = new("--framework", "-f")
-    {
-        Description = "The target framework to use, such as net10.0. Only needed if the project has more than one",
-    };
+    private readonly Option<string?> _framework = CreateFrameworkOption();
 
     /// <param name="directory">The folder to look for the app in.</param>
     /// <param name="name">What the package calls the command too.</param>
@@ -41,6 +38,12 @@ internal abstract class AppCommand : ZCommand
         }
     }
 
+    /// <summary>Shared by every command that builds the app.</summary>
+    public static Option<string?> CreateFrameworkOption() => new("--framework", "-f")
+    {
+        Description = "The target framework to use, such as net10.0. Only needed if the project has more than one",
+    };
+
     /// <summary>What to pass on to the package.</summary>
     protected virtual string[] GetArguments(ParseResult result) => [];
 
@@ -51,8 +54,7 @@ internal abstract class AppCommand : ZCommand
         var framework = await project.ChooseFrameworkAsync(result.GetValue(_framework), cancellationToken);
         string[] frameworkArguments = framework is null ? [] : ["--framework", framework];
 
-        var built = await DotNet.RunAsync(
-            project.Directory, ["build", project.FilePath, "-nologo", "-v", "quiet", .. frameworkArguments], cancellationToken);
+        var built = await DotNet.RunAsync(project.Directory, project.GetBuildArguments(framework), cancellationToken);
         built.ThrowIfFailed($"Could not build '{name}'.");
         CheckPackages(await project.GetOutputFolderAsync(framework, cancellationToken), name);
 
