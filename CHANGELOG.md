@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0-preview.4](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.3...v0.1.0-preview.4) (2026-12-28)
+
+
+### Features
+
+* add migrate:rollback and migrate:fresh commands for managing migrations ([#111](https://github.com/ztrata/dotnet/issues/111)) ([8e1f00d](https://github.com/ztrata/dotnet/commit/8e1f00db78b519794becfed023af6c900019dbaa))
+* add Ztrata.Data.Migrations with ztrata migrate and migrate:status ([#108](https://github.com/ztrata/dotnet/issues/108)) ([e97bc2a](https://github.com/ztrata/dotnet/commit/e97bc2a5f7a0abd59b756a5f532fcf7bbfdfb41a))
+* implement make:migration command for creating EF Core migrations ([#109](https://github.com/ztrata/dotnet/issues/109)) ([8b35c79](https://github.com/ztrata/dotnet/commit/8b35c79ffc93757fb12188e3cdd1f711f1b14e1a))
+* let packages run ztrata commands inside the app ([#106](https://github.com/ztrata/dotnet/issues/106)) ([adc1d86](https://github.com/ztrata/dotnet/commit/adc1d8651612401a5da7ccb2227664f28f1d021b))
+* let the queue use different drivers and run several jobs at once ([#103](https://github.com/ztrata/dotnet/issues/103)) ([6056ca5](https://github.com/ztrata/dotnet/commit/6056ca586297ce52a908f15f951907559d0997e3))
+* Update routes and Inertia pages when dotnet watch applies changes ([#101](https://github.com/ztrata/dotnet/issues/101)) ([87a2237](https://github.com/ztrata/dotnet/commit/87a223796651873a173b11dc0dc00599bb5e68a1))
+
 ## [0.1.0-preview.3](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.2...v0.1.0-preview.3) (2026-12-26)
 
 
