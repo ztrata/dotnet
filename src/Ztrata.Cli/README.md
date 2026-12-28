@@ -40,7 +40,11 @@ Routes handle `GET` unless you pass `--methods`. Services are scoped unless you 
 
 ## Migrate the database
 
-With the [`Ztrata.Data.Migrations`](https://www.nuget.org/packages/Ztrata.Data.Migrations) package, `ztrata make:migration AddPosts` creates an EF Core migration from the changes to your models, using `dotnet ef`. `ztrata migrate` applies pending migrations, and `ztrata migrate:status` lists them. Add `--seed` to `migrate` to run the seeders afterwards. If more than one `DbContext` has migrations, choose one with `--context`.
+With the [`Ztrata.Data.Migrations`](https://www.nuget.org/packages/Ztrata.Data.Migrations) package, `ztrata make:migration AddPosts` creates an EF Core migration from the changes to your models, using `dotnet ef`. `ztrata migrate` applies pending migrations, and `ztrata migrate:status` lists them. Add `--seed` to `migrate` to run the seeders afterwards.
+
+`ztrata migrate:rollback` undoes the latest migration, or the latest three with `--step 3`. `ztrata migrate:fresh` drops the database and migrates again, and takes `--seed` too. **Both can delete data, and neither can bring it back.** In Production, they need `--force`.
+
+If more than one `DbContext` has migrations, choose one with `--context`.
 
 ## Fill the database
 

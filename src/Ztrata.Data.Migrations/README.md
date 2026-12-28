@@ -21,6 +21,16 @@ ztrata migrate --seed    # Then runs the seeders
 ztrata migrate:status    # Lists applied and pending migrations
 ```
 
+To undo migrations, or start again with an empty database:
+
+```sh
+ztrata migrate:rollback           # Undoes the latest migration
+ztrata migrate:rollback --step 3  # Undoes the latest three
+ztrata migrate:fresh --seed       # Drops the database, migrates, then runs the seeders
+```
+
+**Both can delete data, and neither can bring it back.** In Production, they do nothing unless you pass `--force`.
+
 A published app can do the same without the tool or the .NET SDK. It migrates and exits, without starting the server:
 
 ```sh

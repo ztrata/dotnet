@@ -31,9 +31,7 @@ internal static class DatabaseMigrator
         catch (InvalidOperationException exception)
             when (started.Count == 0 && exception.Message.Contains(nameof(RelationalEventId.PendingModelChangesWarning)))
         {
-            throw new MigrationException(
-                $"The models of '{db.GetType().Name}' have changes without a migration. Create one with 'ztrata make:migration <name>'.",
-                exception);
+            throw ModelsHaveChanged(db, exception);
         }
         catch (Exception exception) when (started.Count > 0 && exception is not OperationCanceledException)
         {
@@ -65,6 +63,10 @@ internal static class DatabaseMigrator
 
         started.ForEach(onApplied);
     }
+
+    public static MigrationException ModelsHaveChanged(DbContext db, Exception? innerException = null) => new(
+        $"The models of '{db.GetType().Name}' have changes without a migration. Create one with 'ztrata make:migration <name>'.",
+        innerException);
 
     /// <summary>Calls back with the name of each migration when EF Core starts to apply it.</summary>
     private static IDisposable? Listen(DbContext db, Action<string> onStarted)
