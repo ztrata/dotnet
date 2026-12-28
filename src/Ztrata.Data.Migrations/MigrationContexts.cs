@@ -58,7 +58,7 @@ internal sealed class MigrationContexts(IServiceCollection registrations)
     private static bool HasMigrations(DbContext db) => db.Database.IsRelational() && db.Database.GetMigrations().Any();
 
     private static MigrationException NoMigrations(string problem) =>
-        new($"{problem} Create the first one with 'dotnet ef migrations add Initial'.");
+        new($"{problem} Create the first one with 'ztrata make:migration Initial'.");
 
     private static string List(IEnumerable<Type> types) => string.Join(", ", types.Select(static type => type.Name));
 }

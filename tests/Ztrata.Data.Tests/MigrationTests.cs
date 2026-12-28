@@ -223,7 +223,7 @@ public sealed class MigrationTests : IDisposable
 
         var (_, error) = await FailAsync(app, "migrate");
 
-        Assert.Contains("The app has no migrations. Create the first one with 'dotnet ef migrations add Initial'.", error);
+        Assert.Contains("The app has no migrations. Create the first one with 'ztrata make:migration Initial'.", error);
     }
 
     [Theory]

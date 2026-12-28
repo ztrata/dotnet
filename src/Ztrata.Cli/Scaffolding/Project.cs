@@ -67,6 +67,14 @@ internal sealed record Project(string FilePath)
         return single.Length > 0 ? null : frameworks.FirstOrDefault();
     }
 
+    /// <summary>What to pass to <c>dotnet</c> to build the project.</summary>
+    /// <param name="framework">Leaves out the others, if the project has several.</param>
+    public string[] GetBuildArguments(string? framework)
+    {
+        string[] arguments = ["build", FilePath, "-nologo", "-v", "quiet"];
+        return framework is null ? arguments : [.. arguments, "--framework", framework];
+    }
+
     /// <summary>Finds the folder that the app is built to.</summary>
     /// <param name="framework">Needed if the project lists its target frameworks.</param>
     /// <param name="cancellationToken">Stops MSBuild.</param>
@@ -105,7 +113,7 @@ internal sealed record Project(string FilePath)
         return namespaces.Count == 1 ? namespaces.Single() : null;
     }
 
-    private FileSystemEnumerable<string> EnumerateSourceFiles() => new(
+    public FileSystemEnumerable<string> EnumerateSourceFiles() => new(
         Directory,
         static (ref FileSystemEntry entry) => entry.ToFullPath(),
         new EnumerationOptions { RecurseSubdirectories = true })

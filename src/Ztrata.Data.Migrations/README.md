@@ -12,9 +12,10 @@ It includes [`Ztrata.Data`](https://www.nuget.org/packages/Ztrata.Data). Your ap
 
 ## Use
 
-Create migrations with `dotnet ef migrations add <name>`, then apply them with the [`Ztrata.Cli`](https://www.nuget.org/packages/Ztrata.Cli) tool:
+Create and apply migrations with the [`Ztrata.Cli`](https://www.nuget.org/packages/Ztrata.Cli) tool. Creating them also needs `dotnet ef` and the `Microsoft.EntityFrameworkCore.Design` package:
 
 ```sh
+ztrata make:migration AddPosts
 ztrata migrate           # Applies pending migrations
 ztrata migrate --seed    # Then runs the seeders
 ztrata migrate:status    # Lists applied and pending migrations

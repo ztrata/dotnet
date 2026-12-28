@@ -32,7 +32,7 @@ internal sealed class MigrateStatusCommand(IServiceProvider services, MigrationC
         if (db.Database.HasPendingModelChanges())
         {
             Console.WriteLine(
-                "Warning: The models have changes without a migration. Create one with 'dotnet ef migrations add <name>'.");
+                "Warning: The models have changes without a migration. Create one with 'ztrata make:migration <name>'.");
         }
 
         return 0;

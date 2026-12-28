@@ -209,7 +209,7 @@ builder.AddZtrata(options => options.UseData<AppDb>(db => db.UseSqlite("Data Sou
 Then create its tables with a [migration](#migrations):
 
 ```sh
-dotnet ef migrations add Initial
+ztrata make:migration Initial
 ztrata migrate
 ```
 
@@ -295,16 +295,18 @@ dotnet tool install --global dotnet-ef
 Create a migration whenever your models change, then apply it:
 
 ```sh
-dotnet ef migrations add Initial
+ztrata make:migration Initial
 
 ztrata migrate           # Applies pending migrations
 ztrata migrate --seed    # Then runs the seeders
 ztrata migrate:status    # Lists applied and pending migrations
 ```
 
+`make:migration` lists the files it created, and warns if the migration could lose data, so review those before you apply them. If your models haven't changed, it creates nothing. Add `--empty` to write a migration by hand, such as one that changes data.
+
 `migrate` uses your app's own connection and settings, and lists what it applied. If a migration fails, the error names it, and the ones before it stay applied. `migrate:status` changes nothing, and also warns if your models have changes without a migration.
 
-If more than one `DbContext` has migrations, choose one with `--context AppDb`. As with `db:seed`, choose a target framework with `--framework` if your project has more than one.
+If your app has more than one `DbContext`, choose one with `--context AppDb`. `migrate` and `migrate:status` only need it if more than one has migrations. As with `db:seed`, choose a target framework with `--framework` if your project has more than one.
 
 To migrate whenever the app starts in development, turn it on in `Program.cs`. It does nothing in other environments, where a bad migration could stop every server from starting:
 
@@ -328,7 +330,7 @@ Migrating works in Production without `--force`. With `--seed`, the seeders stil
 
 #### Moving from EnsureCreated
 
-`EnsureCreated()` makes tables without recording a migration, so the first migration fails because they already exist. Remove the call, and create the first migration with `dotnet ef migrations add Initial`. If you don't need the data, delete the database and run `ztrata migrate`.
+`EnsureCreated()` makes tables without recording a migration, so the first migration fails because they already exist. Remove the call, and create the first migration with `ztrata make:migration Initial`. If you don't need the data, delete the database and run `ztrata migrate`.
 
 To keep the data, back it up, and mark the first migration as applied instead of running it:
 
@@ -579,6 +581,7 @@ ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
 ztrata make:factory User                             # Factories/UserFactory.cs
+ztrata make:migration AddPosts                       # Migrations/<date>_AddPosts.cs
 ztrata db:seed                                       # Runs your seeders
 ztrata migrate                                       # Applies pending migrations
 ztrata migrate:status                                # Lists applied and pending migrations
@@ -595,6 +598,6 @@ They are also available as `dotnet new empty` and `dotnet new pages`, once you r
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 
-Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the last two commands need [`Ztrata.Data.Migrations`](#migrations).
+Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the last two commands need [`Ztrata.Data.Migrations`](#migrations). `make:migration` needs [`dotnet ef`](#migrations).
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.
