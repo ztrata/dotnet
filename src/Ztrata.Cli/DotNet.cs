@@ -53,6 +53,13 @@ internal static class DotNet
     }
 }
 
+/// <summary>Runs <c>dotnet</c> in a folder, as <see cref="DotNet.RunAsync"/> does.</summary>
+internal delegate Task<DotNetResult> RunDotNet(
+    string directory,
+    string[] arguments,
+    CancellationToken cancellationToken,
+    IReadOnlyDictionary<string, string>? environment = null);
+
 internal sealed record DotNetResult(int ExitCode, string Output, string Error)
 {
     public void ThrowIfFailed(string problem)

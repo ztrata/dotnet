@@ -44,6 +44,6 @@ internal sealed partial class StartupMigration(
     [LoggerMessage(LogLevel.Information, "Applied migration {Migration}")]
     private partial void LogApplied(string migration);
 
-    [LoggerMessage(LogLevel.Warning, "The app has no migrations to apply. Create the first one with 'dotnet ef migrations add Initial'")]
+    [LoggerMessage(LogLevel.Warning, "The app has no migrations to apply. Create the first one with 'ztrata make:migration Initial'")]
     private partial void LogNoMigrations();
 }
