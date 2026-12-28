@@ -23,6 +23,12 @@ public class BrokenDb(DbContextOptions<BrokenDb> options) : DbContext(options)
     public DbSet<Product> Products => Set<Product>();
 }
 
+/// <summary>All of its migrations can be undone, except for the second one while the table called Stuck exists.</summary>
+public class UndoDb(DbContextOptions<UndoDb> options) : DbContext(options)
+{
+    public DbSet<Product> Products => Set<Product>();
+}
+
 /// <summary>Its models have a column that its migration doesn't.</summary>
 public class ChangedDb(DbContextOptions<ChangedDb> options) : DbContext(options)
 {
@@ -87,6 +93,33 @@ public class BrokenNever : Migration
     }
 }
 
+[DbContext(typeof(UndoDb)), Migration("20260101000000_Initial")]
+public class UndoInitial : CreateProducts
+{
+    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.DropTable("Products");
+}
+
+[DbContext(typeof(UndoDb)), Migration("20260102000000_AddProduct")]
+public class UndoAddProduct : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("INSERT INTO Products (Name) VALUES ('First')");
+
+    // Making the table fails if a test has already made it.
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("CREATE TABLE Stuck (Id INTEGER); DROP TABLE Stuck; DELETE FROM Products WHERE Name = 'First'");
+}
+
+[DbContext(typeof(UndoDb)), Migration("20260103000000_AddAnother")]
+public class UndoAddAnother : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("INSERT INTO Products (Name) VALUES ('Second')");
+
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("DELETE FROM Products WHERE Name = 'Second'");
+}
+
 [DbContext(typeof(ChangedDb)), Migration("20260101000000_Initial")]
 public class ChangedInitial : CreateProducts;
 
@@ -109,6 +142,9 @@ public class ShopSnapshot : ProductSnapshot;
 
 [DbContext(typeof(BrokenDb))]
 public class BrokenSnapshot : ProductSnapshot;
+
+[DbContext(typeof(UndoDb))]
+public class UndoSnapshot : ProductSnapshot;
 
 [DbContext(typeof(ChangedDb))]
 public class ChangedSnapshot : ProductSnapshot;

@@ -18,6 +18,21 @@ public class RootCommandTests
         Assert.Contains("Ztrata CLI", output.ToString());
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("two")]
+    public async Task Rollback_Checks_The_Step_Before_Building(string step)
+    {
+        using var fixture = new CliFixture();
+
+        var (exitCode, _, error) = await fixture.RunAsync("migrate:rollback", "--step", step);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("--step", error);
+        Assert.False(Directory.Exists(Path.Combine(fixture.Folder, "obj")));
+    }
+
     [Fact]
     public async Task New_Needs_A_Known_Inertia_Framework()
     {

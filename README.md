@@ -308,6 +308,28 @@ ztrata migrate:status    # Lists applied and pending migrations
 
 If your app has more than one `DbContext`, choose one with `--context AppDb`. `migrate` and `migrate:status` only need it if more than one has migrations. As with `db:seed`, choose a target framework with `--framework` if your project has more than one.
 
+#### Undoing Migrations
+
+> [!WARNING]
+> Both of these commands can delete data, and neither can bring it back. Undoing a migration that added a table or column deletes what is in it, and `migrate:fresh` deletes everything in the database. In Production, they do nothing unless you pass `--force`.
+
+```sh
+ztrata migrate:rollback           # Undoes the latest migration
+ztrata migrate:rollback --step 3  # Undoes the latest three
+ztrata migrate:fresh              # Drops the database, then migrates
+ztrata migrate:fresh --seed       # Then runs the seeders
+```
+
+`migrate:rollback` runs the `Down` method of each migration, starting with the latest, and lists what it undid. The files are kept, so you can change a migration and apply it again. A `--step` larger than the number of applied migrations undoes all of them. If a migration can't be undone, the error names it, and the ones that were already undone stay that way.
+
+It undoes nothing if one of the migrations isn't in your app, such as one from another branch, or if an older migration is still pending, since EF Core would apply that one. Run `ztrata migrate` first in that case.
+
+`migrate:fresh` names the database that it dropped. It drops all of it, including the tables of any other `DbContext` that uses the same database. The app's connection needs permission to drop and create databases. Nothing is dropped if your models have changes without a migration, or if `--seed` can't find any seeders.
+
+Both take `--context` and `--framework`, as `migrate` does.
+
+#### Migrating at Startup
+
 To migrate whenever the app starts in development, turn it on in `Program.cs`. It does nothing in other environments, where a bad migration could stop every server from starting:
 
 ```csharp
@@ -585,6 +607,8 @@ ztrata make:migration AddPosts                       # Migrations/<date>_AddPost
 ztrata db:seed                                       # Runs your seeders
 ztrata migrate                                       # Applies pending migrations
 ztrata migrate:status                                # Lists applied and pending migrations
+ztrata migrate:rollback                              # Undoes the latest migration, which can delete data
+ztrata migrate:fresh                                 # Drops the database, then migrates
 ```
 
 There are two kinds of app:
@@ -598,6 +622,6 @@ They are also available as `dotnet new empty` and `dotnet new pages`, once you r
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 
-Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the last two commands need [`Ztrata.Data.Migrations`](#migrations). `make:migration` needs [`dotnet ef`](#migrations).
+Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the `migrate` commands need [`Ztrata.Data.Migrations`](#migrations). `make:migration` needs [`dotnet ef`](#migrations).
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.

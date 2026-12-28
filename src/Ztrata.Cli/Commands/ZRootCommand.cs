@@ -17,5 +17,7 @@ public sealed class ZRootCommand : RootCommand
         Add(new DbSeedCommand(directory));
         Add(new MigrateCommand(directory));
         Add(new MigrateStatusCommand(directory));
+        Add(new MigrateRollbackCommand(directory));
+        Add(new MigrateFreshCommand(directory));
     }
 }

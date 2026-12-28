@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -267,6 +268,193 @@ public sealed class MigrationTests : IDisposable
         Assert.Contains("'20260102000000_Mistake' failed", exception.Message);
     }
 
+    [Fact]
+    public async Task Rollback_Undoes_The_Latest_Migration()
+    {
+        await using var app = Build(Use<UndoDb>);
+        await RunAsync(app, "migrate");
+
+        Assert.Equal("Undid 20260103000000_AddAnother\n", await RunAsync(app, "migrate:rollback"));
+        Assert.Equal(
+            "Applied  20260101000000_Initial\nApplied  20260102000000_AddProduct\nPending  20260103000000_AddAnother\n",
+            await RunAsync(app, "migrate:status"));
+        Assert.Equal("Undid 20260102000000_AddProduct\n", await RunAsync(app, "migrate:rollback"));
+        Assert.Equal(
+            "Applied 20260102000000_AddProduct\nApplied 20260103000000_AddAnother\n", await RunAsync(app, "migrate"));
+    }
+
+    [Theory]
+    [InlineData("2", "Undid 20260103000000_AddAnother\nUndid 20260102000000_AddProduct\n")]
+    [InlineData("3", "Undid 20260103000000_AddAnother\nUndid 20260102000000_AddProduct\nUndid 20260101000000_Initial\n")]
+    [InlineData("99", "Undid 20260103000000_AddAnother\nUndid 20260102000000_AddProduct\nUndid 20260101000000_Initial\n")]
+    public async Task Rollback_Undoes_Several_Steps(string step, string expected)
+    {
+        await using var app = Build(Use<UndoDb>);
+        await RunAsync(app, "migrate");
+
+        Assert.Equal(expected, await RunAsync(app, "migrate:rollback", false, ["--context", "UndoDb", "--step", step]));
+    }
+
+    [Fact]
+    public async Task Rollback_Does_Not_Create_A_Database()
+    {
+        await using var app = Build(Use<UndoDb>);
+
+        Assert.Equal("There is nothing to undo.\n", await RunAsync(app, "migrate:rollback"));
+        Assert.False(File.Exists(DatabasePath));
+    }
+
+    [Theory]
+    [InlineData("--step", "0")]
+    [InlineData("--step", "-1")]
+    [InlineData("--step", "two")]
+    [InlineData("--step")]
+    public async Task Rollback_Needs_A_Step_Of_At_Least_One(params string[] arguments)
+    {
+        await using var app = Build(Use<UndoDb>);
+        await RunAsync(app, "migrate");
+
+        var (output, error) = await FailAsync(app, "migrate:rollback", arguments);
+
+        Assert.Equal(("", "--step needs a whole number that is 1 or more."), (output, error));
+        Assert.DoesNotContain("Pending", await RunAsync(app, "migrate:status"));
+    }
+
+    [Fact]
+    public async Task A_Migration_That_Can_Not_Be_Undone_Is_Named()
+    {
+        await using var app = Build(Use<UndoDb>);
+        await RunAsync(app, "migrate");
+        await ExecuteAsync<UndoDb>(app, "CREATE TABLE Stuck (Id INTEGER)");
+
+        var (output, error) = await FailAsync(app, "migrate:rollback", "--step", "3");
+
+        Assert.Equal("Undid 20260103000000_AddAnother\n", output);
+        Assert.StartsWith("Migration '20260102000000_AddProduct' could not be undone. ", error);
+        Assert.Contains("Stuck", error);
+    }
+
+    [Fact]
+    public async Task Rollback_Never_Applies_An_Older_Migration()
+    {
+        await using var app = Build(Use<UndoDb>);
+        await RunAsync(app, "migrate");
+        await ExecuteAsync<UndoDb>(app, "DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%Initial'");
+        var status = await RunAsync(app, "migrate:status");
+
+        var (output, error) = await FailAsync(app, "migrate:rollback");
+
+        Assert.Equal("", output);
+        Assert.Contains("would also apply '20260101000000_Initial'", error);
+        Assert.Equal(status, await RunAsync(app, "migrate:status"));
+    }
+
+    [Fact]
+    public async Task Rollback_Does_Not_Skip_A_Migration_From_Elsewhere()
+    {
+        await using var app = Build(Use<UndoDb>);
+        await RunAsync(app, "migrate");
+        await ExecuteAsync<UndoDb>(app, "INSERT INTO __EFMigrationsHistory VALUES ('20260104000000_Other', '10.0.0')");
+        var status = await RunAsync(app, "migrate:status");
+
+        var (output, error) = await FailAsync(app, "migrate:rollback", "--step", "2");
+
+        Assert.Equal("", output);
+        Assert.StartsWith("Migration '20260104000000_Other' can't be undone, as it is not in this app.", error);
+        Assert.Equal(status, await RunAsync(app, "migrate:status"));
+    }
+
+    [Fact]
+    public async Task Rollback_Only_Warns_If_Seeding_Fails_Afterwards()
+    {
+        await using var app = Build(options => options.UseData<UndoDb>(db => db
+            .UseSqlite($"Data Source={DatabasePath}")
+            .UseAsyncSeeding(static async (db, _, token) => await db.Set<Product>().AnyAsync(token))));
+        await RunAsync(app, "migrate");
+
+        var output = await RunAsync(app, "migrate:rollback", false, ["--step", "3"]);
+
+        Assert.Contains("Undid 20260101000000_Initial\nWarning: The migrations were undone, but", output);
+        Assert.DoesNotContain("Applied", await RunAsync(app, "migrate:status"));
+    }
+
+    [Fact]
+    public async Task Fresh_Drops_The_Database_And_Migrates()
+    {
+        await using var app = Build(Use<ShopDb>);
+        const string applied =
+            "Applied 20260101000000_Initial\nApplied 20260102000000_AddProduct\nApplied 20260103000000_AddAnother\n";
+
+        Assert.Equal($"Database '{DatabasePath}' doesn't exist yet.\n{applied}", await RunAsync(app, "migrate:fresh"));
+        await ExecuteAsync(app, "INSERT INTO Products (Name) VALUES ('Third')");
+        Assert.Equal($"Dropped database '{DatabasePath}'\n{applied}", await RunAsync(app, "migrate:fresh"));
+        Assert.Equal(["First", "Second"], await GetProductsAsync(app));
+    }
+
+    [Fact]
+    public async Task Fresh_Can_Seed()
+    {
+        var seeding = new FakeSeeding();
+        await using var app = Build(Use<ShopDb>, before: services => services.AddKeyedSingleton<IAppCommand>("db:seed", seeding));
+
+        Assert.EndsWith(
+            "Applied 20260103000000_AddAnother\nSeeded\n",
+            await RunAsync(app, "migrate:fresh", false, ["--context", "ShopDb", "--seed"]));
+        Assert.Empty(seeding.Context!.Arguments);
+    }
+
+    [Fact]
+    public async Task Fresh_Keeps_The_Database_If_It_Could_Not_Finish()
+    {
+        await File.WriteAllTextAsync(DatabasePath, "", Token);
+
+        await using var changed = Build(Use<ChangedDb>);
+        var (_, error) = await FailAsync(changed, "migrate:fresh");
+        Assert.Contains("The models of 'ChangedDb' have changes without a migration.", error);
+
+        await using var unseeded = Build(Use<ShopDb>, after: static services =>
+        {
+            foreach (var service in services.Where(static service => service.ServiceType.Name == "Seeder").ToArray())
+            {
+                services.Remove(service);
+            }
+        });
+        (_, error) = await FailAsync(unseeded, "migrate:fresh", "--seed");
+        Assert.StartsWith("There are no seeders.", error);
+
+        Assert.True(File.Exists(DatabasePath));
+    }
+
+    [Fact]
+    public async Task Fresh_Explains_That_It_Is_Not_Allowed_To_Drop_The_Database()
+    {
+        await using var app = Build(options => options.UseData<ShopDb>(db => db
+            .UseSqlite($"Data Source={DatabasePath}")
+            .ReplaceService<IRelationalDatabaseCreator, ForbiddenCreator>()));
+
+        var (output, error) = await FailAsync(app, "migrate:fresh");
+
+        Assert.Equal("", output);
+        Assert.StartsWith($"Could not drop database '{DatabasePath}'. ", error);
+        Assert.Contains("permission denied", error);
+        Assert.Contains("isn't allowed to drop databases", error);
+    }
+
+    [Theory]
+    [InlineData("migrate:rollback", "undo migrations in its database", "Undid 20260103000000_AddAnother")]
+    [InlineData("migrate:fresh", "drop its database", "Dropped database")]
+    public async Task Production_Needs_Force_To_Delete_Data(string command, string action, string expected)
+    {
+        await using var app = Build(Use<UndoDb>, Environments.Production);
+        await RunAsync(app, "migrate");
+
+        var (output, error) = await FailAsync(app, command);
+
+        Assert.Equal(("", $"The app is running in Production. Use --force to {action} anyway."), (output, error));
+        Assert.DoesNotContain("Pending", await RunAsync(app, "migrate:status"));
+        Assert.Contains(expected, await RunAsync(app, command, true, []));
+    }
+
     private ZOptions Use<TContext>(ZOptions options)
         where TContext : DbContext => options.UseData<TContext>(db => db.UseSqlite($"Data Source={DatabasePath}"));
 
@@ -329,10 +517,25 @@ public sealed class MigrationTests : IDisposable
             .OrderBy(product => product.Id).Select(product => product.Name).ToArrayAsync(Token);
     }
 
-    private static async Task ExecuteAsync(WebApplication app, string sql)
+    private static Task ExecuteAsync(WebApplication app, string sql) => ExecuteAsync<ShopDb>(app, sql);
+
+    private static async Task ExecuteAsync<TContext>(WebApplication app, string sql)
+        where TContext : DbContext
     {
         await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ShopDb>().Database.ExecuteSqlRawAsync(sql, Token);
+        await scope.ServiceProvider.GetRequiredService<TContext>().Database.ExecuteSqlRawAsync(sql, Token);
+    }
+
+    /// <summary>Stands for a server where the user may not drop databases, which SQLite doesn't have.</summary>
+    private sealed class ForbiddenCreator(RelationalDatabaseCreatorDependencies dependencies) : RelationalDatabaseCreator(dependencies)
+    {
+        public override bool Exists() => true;
+
+        public override bool HasTables() => true;
+
+        public override void Create() => throw new NotSupportedException();
+
+        public override void Delete() => throw new SqliteException("permission denied", 3);
     }
 
     private sealed class FakeSeeding : IAppCommand

@@ -9,7 +9,7 @@ internal sealed class MigrateStatusCommand(IServiceProvider services, MigrationC
 {
     public async Task<int> RunAsync(AppCommandContext context, CancellationToken cancellationToken)
     {
-        var arguments = MigrationArguments.Parse(context.Arguments, canSeed: false);
+        var arguments = MigrationArguments.Parse(context.Arguments);
         await using var scope = services.CreateAsyncScope();
         DbContext db;
         try
@@ -38,5 +38,5 @@ internal sealed class MigrateStatusCommand(IServiceProvider services, MigrationC
         return 0;
     }
 
-    public void Check(AppCommandContext context) => MigrationArguments.Parse(context.Arguments, canSeed: false);
+    public void Check(AppCommandContext context) => MigrationArguments.Parse(context.Arguments);
 }

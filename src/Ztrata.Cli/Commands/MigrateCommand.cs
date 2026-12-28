@@ -5,7 +5,7 @@ namespace Ztrata.Cli.Commands;
 internal sealed class MigrateCommand : AppCommand
 {
     private readonly Option<string?> _context = CreateContextOption();
-    private readonly Option<bool> _seed = new("--seed") { Description = "Run the app's seeders afterwards" };
+    private readonly Option<bool> _seed = CreateSeedOption();
 
     public MigrateCommand(string directory) : base(
         directory,
@@ -25,8 +25,14 @@ internal sealed class MigrateCommand : AppCommand
         Description = "The class name of the DbContext to use. Only needed if more than one has migrations",
     };
 
+    /// <summary>Shared by the commands that can also seed.</summary>
+    public static Option<bool> CreateSeedOption() => new("--seed") { Description = "Run the app's seeders afterwards" };
+
     public static string[] GetContextArguments(string? context) => context is null ? [] : ["--context", context];
 
+    public static string[] GetArguments(string? context, bool seed) =>
+        [.. GetContextArguments(context), .. seed ? ["--seed"] : Array.Empty<string>()];
+
     protected override string[] GetArguments(ParseResult result) =>
-        [.. GetContextArguments(result.GetValue(_context)), .. result.GetValue(_seed) ? ["--seed"] : Array.Empty<string>()];
+        GetArguments(result.GetValue(_context), result.GetValue(_seed));
 }
