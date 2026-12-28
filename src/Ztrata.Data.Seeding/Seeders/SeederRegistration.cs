@@ -31,6 +31,3 @@ public static class SeederRegistration
             order,
             (provider, token) => seed(ActivatorUtilities.CreateInstance<TSeeder>(provider), provider, token)));
 }
-
-/// <summary>Knows how to run one seeder.</summary>
-internal sealed record Seeder(Type Type, int Order, Func<IServiceProvider, CancellationToken, Task> SeedAsync);

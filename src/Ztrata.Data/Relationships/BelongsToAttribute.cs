@@ -11,9 +11,3 @@ public sealed class BelongsToAttribute<TModel> : Attribute, IBelongsTo
 {
     Type IBelongsTo.Model => typeof(TModel);
 }
-
-/// <summary>Reads a <see cref="BelongsToAttribute{TModel}"/> without knowing its type.</summary>
-internal interface IBelongsTo
-{
-    Type Model { get; }
-}

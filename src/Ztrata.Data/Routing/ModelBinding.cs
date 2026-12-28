@@ -47,15 +47,3 @@ public static class ModelBinding
     public static Task RejectAsync(HttpContext context, string name) =>
         TypedResults.Problem($"'{name}' was not found.", statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
 }
-
-/// <summary>A context that routes can load models from.</summary>
-internal interface IModelSource
-{
-    DbContext Context { get; }
-}
-
-internal sealed class ModelSource<TContext>(TContext context) : IModelSource
-    where TContext : DbContext
-{
-    public DbContext Context => context;
-}
