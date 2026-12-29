@@ -208,12 +208,104 @@ With a driver that stores jobs:
 - On shutdown, running jobs get to finish. Waiting jobs and retries stay in the queue.
 - A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called.
 
+A driver can also report how many jobs are waiting, for [metrics and the health check](#monitoring-the-queue). To do so, implement `GetBacklogAsync`, and set `Waited` on the claims it returns.
+
 Jobs are stored under the full name of their class. To rename or move a class without stranding jobs that are already queued, give it a name that stays the same:
 
 ```csharp
 [JobName("send-welcome-email")]
 public record SendWelcomeEmail(int UserId) : IShouldQueue
 ```
+
+#### Monitoring the Queue
+
+An app can look fine while its emails are hours late. Ztrata reports how the queue is doing through .NET's own metrics, which Prometheus, Grafana and other tools can show. Add the `Ztrata.Telemetry` package, and turn them on in `Program.cs`:
+
+```csharp
+builder.AddZtrata(options => options.UseMetrics(metrics => metrics.AddOtlpExporter()));
+```
+
+This also includes ASP.NET Core's own metrics of requests. For anything else, such as another exporter, `metrics.Configure(...)` gives you OpenTelemetry's own builder.
+
+If the app already has an exporter, as with Aspire's `ServiceDefaults`, call `options.UseMetrics()` without adding another. If you set up OpenTelemetry yourself, you don't need the package: add `AddMeter("Ztrata*")` to your own metrics. To look at them without any setup, run `dotnet-counters monitor --name <app> --counters Ztrata`.
+
+| Metric | Type | What it measures |
+|---|---|---|
+| `messaging.client.sent.messages` | Counter | Jobs that were dispatched. Those that couldn't be queued have an `error.type`. |
+| `messaging.process.duration` | Histogram, in seconds | How long each attempt took. Its count is the number of attempts, by `ztrata.job.result`. |
+| `ztrata.job.wait_time` | Histogram, in seconds | How long jobs were due before they started. The delay before a retry doesn't count. |
+| `ztrata.queue.running_jobs` | Up-down counter | Jobs that this server is running. |
+| `ztrata.queue.waiting_jobs` | Gauge | Jobs that are due but haven't started. |
+| `ztrata.queue.oldest_job.wait_time` | Gauge, in seconds | How long the oldest of those has been due. |
+
+The first three have the type of job in `ztrata.job.name`. The results are the same as in [traces](#tracing): `succeeded` and `failed` count jobs that have finished, and `retrying` counts attempts that will be followed by another. Nothing else about a job is included, apart from the type of the exception if it failed, in `error.type`.
+
+The last two depend on the driver. If servers share a queue, each of them reports all of its waiting jobs, so take the highest value instead of adding them up. A driver that has to ask a database can be one collection behind.
+
+This Prometheus alert fires if jobs have been waiting for more than ten minutes:
+
+```yaml
+groups:
+  - name: queue
+    rules:
+      - alert: QueueIsBehind
+        expr: max by (job) (ztrata_queue_oldest_job_wait_time_seconds) > 600
+        for: 2m
+        annotations:
+          summary: "Jobs in {{ $labels.job }} have been waiting for {{ $value | humanizeDuration }}."
+```
+
+For jobs that failed for good, use `increase(messaging_process_duration_seconds_count{ztrata_job_result="failed"}[10m]) > 0`.
+
+There is also a health check, which reports a problem if the oldest job has been due for longer than a limit, or if the queue's worker has stopped. A driver that fails, or doesn't answer within ten seconds, is a problem too. The limit is five minutes if you leave it out:
+
+```csharp
+using Ztrata.Queues;
+
+builder.AddZtrata(options => options
+    .UseQueue()
+    .WithHealthChecks(url: "/health/queue", maxWait: TimeSpan.FromMinutes(10)));
+```
+
+The URL only responds with this check, and anyone can request it. To restrict it, or to combine it with other checks, leave out `url` and add a [health route](#health-checks) for `queue`.
+
+**Don't use it to restart servers**, such as in a liveness probe of Kubernetes. A restart doesn't make a busy queue any faster: it interrupts the jobs that are running, and can lose those in memory. It shouldn't decide whether a server gets requests either, as every server that shares the queue would be taken out at once. Use `/health/queue` to alert someone, and point probes at a health route that leaves the queue out.
+
+### Health Checks
+
+To let monitoring find out whether the app works, mark a class that implements ASP.NET Core's `IHealthCheck`. Its constructor can take services:
+
+```csharp
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Ztrata.Health;
+
+[HealthCheck("payments")]
+public class PaymentsCheck(IPaymentClient payments) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken) =>
+        await payments.PingAsync(cancellationToken) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+}
+```
+
+Then give it a URL with a file in `Routes/`. The class has no methods, only `[HealthChecks]` with the names of the checks to run:
+
+```csharp
+// Routes/Health/Payments.cs → /health/payments
+using Ztrata.Health;
+
+[HealthChecks("payments")]
+public static class PaymentsHealth;
+```
+
+```csharp
+// Routes/Health/Index.cs → /health
+[HealthChecks(Except = ["queue"])]
+public static class Health;
+```
+
+Without any names, it runs every check. Checks from other packages work too, such as those added with `builder.Services.AddHealthChecks()`. If there is no check with a name, the app doesn't start, as a typo would otherwise look like good health.
+
+The response is `Healthy` or `Degraded` with status 200, or `Unhealthy` with status 503. It doesn't say which check failed, but the log does. Other attributes work as on any route, such as `[Authorize]`.
 
 ## Database Models
 

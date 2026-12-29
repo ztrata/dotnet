@@ -65,9 +65,10 @@ internal sealed record ModelKey(
     bool IsUnscoped,
     int Position = -1);
 
-/// <summary>A verb method in a route class.</summary>
+/// <summary>A verb method in a route class, or the class itself if it is a health route.</summary>
 /// <param name="Method">The fully qualified method to call.</param>
 /// <param name="Attributes">C# expressions that create the attributes to add as endpoint metadata.</param>
+/// <param name="HealthRoute">A C# expression that creates the <c>[HealthChecks]</c> attribute. Null for a method.</param>
 internal sealed record HandlerModel(
     string Verb,
     string Method,
@@ -75,7 +76,8 @@ internal sealed record HandlerModel(
     bool HasResult,
     EquatableArray<ParameterModel> Parameters,
     EquatableArray<string> Attributes,
-    string? Problem);
+    string? Problem,
+    string? HealthRoute = null);
 
 /// <summary>A handler and its place in the source.</summary>
 internal sealed record LocatedHandler(HandlerModel Handler, LocationModel Location, EquatableArray<LocationModel> ParameterLocations);

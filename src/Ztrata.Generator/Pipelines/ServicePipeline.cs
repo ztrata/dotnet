@@ -67,7 +67,8 @@ internal static class ServicePipeline
             ? Lifetimes.FirstOrDefault(lifetime => type.Name == lifetime + "Attribute")
             : null;
 
-    private static string? GetProblem(INamedTypeSymbol type, Compilation compilation) => type switch
+    /// <summary>Why generated code can't register the class, to go after "it is".</summary>
+    public static string? GetProblem(INamedTypeSymbol type, Compilation compilation) => type switch
     {
         { IsStatic: true } => "static",
         { IsAbstract: true } => "abstract",

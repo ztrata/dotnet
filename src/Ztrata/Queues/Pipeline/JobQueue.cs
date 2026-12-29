@@ -3,7 +3,12 @@ using Ztrata.Tracing;
 namespace Ztrata.Queues;
 
 /// <summary>Turns jobs into messages and hands them to the driver.</summary>
-internal sealed class JobQueue(IQueueDriver driver, JobCatalog jobs, IEnumerable<IJobMiddleware> middleware, JobTracker tracker) : IQueue, ITrackedQueue
+internal sealed class JobQueue(
+    IQueueDriver driver,
+    JobCatalog jobs,
+    IEnumerable<IJobMiddleware> middleware,
+    JobTracker tracker,
+    QueueMonitor monitor) : IQueue, ITrackedQueue
 {
     private readonly IJobMiddleware[] _middleware = [.. middleware];
 
@@ -33,9 +38,12 @@ internal sealed class JobQueue(IQueueDriver driver, JobCatalog jobs, IEnumerable
             catch (Exception exception)
             {
                 JobTracing.SetError(activity, exception);
+                monitor.RecordDispatch(handler.Name, exception);
                 throw;
             }
         }
+
+        monitor.RecordDispatch(handler.Name);
 
         if (finished is not null)
         {

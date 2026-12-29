@@ -44,8 +44,16 @@ internal static class RoutePipeline
         var routeClasses = types
             .OfType<ClassDeclarationSyntax>()
             .Where(static type => type.Modifiers.Any(SyntaxKind.StaticKeyword))
-            .Select(type => (Type: type, Methods: type.Members.OfType<MethodDeclarationSyntax>().Where(IsVerb).ToArray()))
-            .Where(static candidate => candidate.Methods.Length > 0)
+            .Select(type =>
+            {
+                var symbol = model.GetDeclaredSymbol(type, token)!;
+                return (
+                    Type: type,
+                    Symbol: symbol,
+                    Methods: type.Members.OfType<MethodDeclarationSyntax>().Where(IsVerb).ToArray(),
+                    HealthRoute: HandlerInspector.FindHealthRoute(symbol));
+            })
+            .Where(static candidate => candidate.Methods.Length > 0 || candidate.HealthRoute is not null)
             .ToArray();
 
         if (routeClasses.Length != 1)
@@ -59,6 +67,12 @@ internal static class RoutePipeline
                     fileName,
                     routeClasses[1].Type.Identifier.Text);
             return new(filePath, default, diagnostic);
+        }
+
+        if (routeClasses[0] is { HealthRoute: { } healthRoute } health)
+        {
+            var handler = HandlerInspector.InspectHealthRoute(health.Symbol, healthRoute, health.Methods.Length > 0, model.Compilation);
+            return new(filePath, new([new(handler, LocationModel.From(health.Type.Identifier.GetLocation()), default)]), null);
         }
 
         var handlers = routeClasses[0].Methods.Select(syntax =>
@@ -118,6 +132,19 @@ internal static class RoutePipeline
         List<DiagnosticModel> diagnostics)
     {
         var handler = located.Handler;
+        if (handler.HealthRoute is not null)
+        {
+            var problem = handler.Problem
+                ?? (segments.Any(static segment => segment.IsParameter) ? "its file path has a parameter, which it can't use" : null);
+            if (problem is not null)
+            {
+                diagnostics.Add(DiagnosticModel.Create(Diagnostics.InvalidHealthRoute, located.Location, handler.Method.Split('.', ':').Last(), problem));
+            }
+
+            var url = "/" + string.Join("/", segments.Select(static segment => segment.Text));
+            return new(new(relativePath, url, handler), $"{handler.Verb} {(segments.Count == 0 ? "" : url)}", located.Location);
+        }
+
         if (handler.Problem is { } handlerProblem)
         {
             diagnostics.Add(DiagnosticModel.Create(Diagnostics.InvalidHandler, located.Location, GetShortName(handler), handlerProblem));

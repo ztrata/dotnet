@@ -8,7 +8,7 @@ namespace Microsoft.AspNetCore.Builder
 {
     internal static class ZBootstrapper
     {
-        /// <summary>Registers every job, and every service marked with a Ztrata lifetime attribute.</summary>
+        /// <summary>Registers every job and health check, and every service marked with a Ztrata lifetime attribute.</summary>
         /// <param name="configure">Turns on more features, such as those of other Ztrata packages.</param>
         public static WebApplicationBuilder AddZtrata(
             this WebApplicationBuilder builder, global::System.Action<global::Ztrata.ZOptions> configure = null)

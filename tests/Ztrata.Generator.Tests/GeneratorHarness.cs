@@ -18,7 +18,9 @@ internal static class GeneratorHarness
         using Microsoft.AspNetCore.Authorization;
         using Microsoft.AspNetCore.Http;
         using Microsoft.AspNetCore.Mvc;
+        using Microsoft.Extensions.Diagnostics.HealthChecks;
         using Ztrata.DependencyInjection;
+        using Ztrata.Health;
         using Ztrata.Queues;
 
         """;

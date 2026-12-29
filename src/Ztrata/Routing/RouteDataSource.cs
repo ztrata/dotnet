@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
+using Ztrata.Health;
 
 namespace Ztrata.Routing;
 
@@ -60,7 +61,9 @@ internal sealed class RouteDataSource : EndpointDataSource
     {
         var routes = new RouteBuilder(_app);
         _map(routes);
-        return [.. routes.DataSources.SelectMany(static source => source.Endpoints)];
+        Endpoint[] endpoints = [.. routes.DataSources.SelectMany(static source => source.Endpoints)];
+        HealthUrl.ThrowIfTaken(_app.ServiceProvider, endpoints);
+        return endpoints;
     }
 
     /// <summary>Collects endpoints without adding them to the app.</summary>

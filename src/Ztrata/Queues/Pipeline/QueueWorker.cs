@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,6 +11,7 @@ internal sealed partial class QueueWorker(
     IQueueDriver driver,
     JobCatalog jobs,
     JobTracker tracker,
+    QueueMonitor monitor,
     IEnumerable<IJobMiddleware> middleware,
     IOptions<QueueOptions> options,
     IServiceScopeFactory scopes,
@@ -34,6 +34,12 @@ internal sealed partial class QueueWorker(
 
     /// <summary>How often to extend reservations and to check on jobs that other servers may have run.</summary>
     private TimeSpan CheckInterval => TimeSpan.FromMilliseconds(Math.Max(1, _reservation.TotalMilliseconds / 3));
+
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await base.StartAsync(cancellationToken);
+        monitor.SetWorker(ExecuteTask);
+    }
 
     /// <summary>
     /// Lets running jobs finish. Jobs in memory would be lost, so those also get to run, and those waiting for a retry get one last attempt.
@@ -138,14 +144,16 @@ internal sealed partial class QueueWorker(
     private void Start(JobClaim claim, CancellationToken cancellationToken)
     {
         tracker.SetRunning(claim);
+        monitor.RecordStart(claim);
         _running.Add(Task.Run(() => RunAsync(claim, cancellationToken), CancellationToken.None));
     }
 
     /// <summary>Runs a job, then tells the driver and anyone tracking it. Never throws.</summary>
     private async Task RunAsync(JobClaim claim, CancellationToken cancellationToken)
     {
+        var started = clock.GetTimestamp();
         JobResult result;
-        bool settled;
+        Settlement settlement;
         using (var activity = JobTracing.StartRun(claim.Job))
         {
             result = await AttemptAsync(claim, cancellationToken);
@@ -155,12 +163,15 @@ internal sealed partial class QueueWorker(
                 tracker.SetStopped(claim);
             }
 
-            settled = await SettleAsync(claim, result, activity);
+            settlement = await SettleAsync(claim, result);
+            JobTracing.SetResult(activity, settlement.Result, settlement.Exception);
         }
+
+        monitor.RecordEnd(claim, clock.GetElapsedTime(started), settlement.Result, settlement.Exception);
 
         if (result.Outcome is { } outcome)
         {
-            if (settled)
+            if (settlement.IsSaved)
             {
                 tracker.Report(tracker.Remove(claim.Job.Id), outcome);
             }
@@ -189,8 +200,8 @@ internal sealed partial class QueueWorker(
         return lost.IsCancellationRequested ? JobResult.Lost : result;
     }
 
-    /// <summary>Tells the driver what happened to a job. Returns false if that may not have been saved.</summary>
-    private async Task<bool> SettleAsync(JobClaim claim, JobResult result, Activity? activity)
+    /// <summary>Tells the driver what happened to a job.</summary>
+    private async Task<Settlement> SettleAsync(JobClaim claim, JobResult result)
     {
         try
         {
@@ -210,14 +221,12 @@ internal sealed partial class QueueWorker(
                 result = JobResult.Lost;
             }
 
-            JobTracing.SetResult(activity, result.Name, result.Exception);
-            return held;
+            return new(held, result.Name, result.Exception);
         }
         catch (Exception exception)
         {
             LogSettleFailed(exception, claim.Job.Name);
-            JobTracing.SetResult(activity, "unsaved", exception);
-            return false;
+            return new(IsSaved: false, "unsaved", exception);
         }
     }
 
@@ -401,7 +410,7 @@ internal sealed partial class QueueWorker(
     /// <summary>What to tell the driver, and the outcome if the job has finished as far as this app is concerned.</summary>
     private readonly record struct JobResult(JobAction Action, JobOutcome? Outcome, TimeSpan Delay = default, Exception? Exception = null)
     {
-        /// <summary>What traces call it.</summary>
+        /// <summary>What traces and metrics call it.</summary>
         public string Name => Action switch
         {
             JobAction.Complete => "succeeded",
@@ -422,6 +431,11 @@ internal sealed partial class QueueWorker(
 
         public static JobResult Retry(TimeSpan delay, Exception exception) => new(JobAction.Retry, null, delay, exception);
     }
+
+    /// <summary>How an attempt ended, once the driver was told.</summary>
+    /// <param name="IsSaved">False if the driver may not have saved it.</param>
+    /// <param name="Result">What traces and metrics call it.</param>
+    private readonly record struct Settlement(bool IsSaved, string Result, Exception? Exception);
 
     // Only the type is logged, because a job's data may be private.
     [LoggerMessage(1, LogLevel.Error, "Job {Job} failed on attempt {Attempt} and will not be retried.")]

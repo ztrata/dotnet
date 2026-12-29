@@ -7,10 +7,10 @@ namespace Ztrata.Queues;
 internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
 {
     private readonly Lock _lock = new();
-    private readonly Queue<JobMessage> _jobs = new();
+    private readonly Queue<DueJob> _jobs = new();
 
-    /// <summary>Failed jobs, ordered by when they are due according to <see cref="Milliseconds"/>.</summary>
-    private readonly PriorityQueue<JobMessage, long> _retries = new();
+    /// <summary>Failed jobs that may not be due yet, ordered by when they are according to <see cref="Milliseconds"/>.</summary>
+    private readonly RetryQueue _retries = new();
 
     /// <summary>The token of the claim for each job, or null if it is waiting.</summary>
     private readonly Dictionary<string, string?> _pending = [];
@@ -44,7 +44,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             }
 
             _pending.Add(job.Id, null);
-            _jobs.Enqueue(job);
+            _jobs.Enqueue(new(job, Milliseconds));
             SignalChange();
         }
 
@@ -62,15 +62,15 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             lock (_lock)
             {
                 var now = Milliseconds;
-                var hasRetry = _retries.TryPeek(out _, out var due);
-                if (hasRetry && due <= now)
+                var hasRetry = _retries.TryPeek(out var due);
+                if (hasRetry && due <= now && _retries.TryDequeue(out var retry, out _))
                 {
-                    return Claim(_retries.Dequeue());
+                    return Claim(new(retry, due), now);
                 }
 
                 if (_jobs.TryDequeue(out var job))
                 {
-                    return Claim(job);
+                    return Claim(job, now);
                 }
 
                 if (hasRetry)
@@ -96,7 +96,13 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
     {
         lock (_lock)
         {
-            return _jobs.TryDequeue(out var job) || _retries.TryDequeue(out job, out _) ? Claim(job) : null;
+            var now = Milliseconds;
+            if (_jobs.TryDequeue(out var job))
+            {
+                return Claim(job, now);
+            }
+
+            return _retries.TryDequeue(out var retry, out var due) ? Claim(new(retry, due), now) : null;
         }
     }
 
@@ -135,10 +141,39 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         }
     }
 
-    private JobClaim Claim(JobMessage job)
+    public Task<QueueBacklog> GetBacklogAsync(CancellationToken cancellationToken)
     {
-        var claim = new JobClaim(job, Guid.NewGuid().ToString("N"));
-        _pending[job.Id] = claim.Token;
+        lock (_lock)
+        {
+            var now = Milliseconds;
+
+            // Both are in the order that jobs were due, so the oldest job is at the front of one of them.
+            var oldest = now;
+            if (_jobs.TryPeek(out var job))
+            {
+                oldest = job.DueAt;
+            }
+
+            // A retry that isn't due yet is later than now, so it changes nothing.
+            if (_retries.TryPeek(out var due))
+            {
+                oldest = Math.Min(oldest, due);
+            }
+
+            return Task.FromResult(new QueueBacklog
+            {
+                Waiting = _jobs.Count + _retries.CountDue(now),
+                OldestWait = TimeSpan.FromMilliseconds(now - oldest),
+            });
+        }
+    }
+
+    private JobClaim Claim(DueJob due, long now)
+    {
+        // During shutdown, a retry can be claimed before it is due.
+        var waited = TimeSpan.FromMilliseconds(Math.Max(0, now - due.DueAt));
+        var claim = new JobClaim(due.Job, Guid.NewGuid().ToString("N")) { Waited = waited };
+        _pending[due.Job.Id] = claim.Token;
         return claim;
     }
 
@@ -173,4 +208,6 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         _changed.TrySetResult();
         _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
+
+    private readonly record struct DueJob(JobMessage Job, long DueAt);
 }

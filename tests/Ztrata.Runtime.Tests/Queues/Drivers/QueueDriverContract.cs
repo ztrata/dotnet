@@ -120,6 +120,29 @@ public abstract class QueueDriverContract
     }
 
     [Fact]
+    public async Task Backlog_Only_Has_Jobs_That_Are_Due_And_Not_Claimed()
+    {
+        Assert.Equal(new() { Waiting = 0, OldestWait = TimeSpan.Zero }, await Driver.GetBacklogAsync(Token));
+
+        await Driver.EnqueueAsync(CreateJob("a"), Token);
+        await Driver.EnqueueAsync(CreateJob("b"), Token);
+        await Task.Delay(50, Token);
+        var backlog = await Driver.GetBacklogAsync(Token);
+        Assert.Equal(2, backlog.Waiting);
+        Assert.InRange(backlog.OldestWait!.Value, TimeSpan.FromMilliseconds(20), TimeSpan.FromMinutes(1));
+
+        // One waits for a retry, and the other is claimed.
+        var claim = await ClaimAsync();
+        Assert.InRange(claim.Waited!.Value, TimeSpan.FromMilliseconds(20), TimeSpan.FromMinutes(1));
+        await Driver.RetryAsync(claim, TimeSpan.FromHours(1), Token);
+        var second = await ClaimAsync();
+        Assert.Equal(new() { Waiting = 0, OldestWait = TimeSpan.Zero }, await Driver.GetBacklogAsync(Token));
+
+        await Driver.ReleaseAsync(second, Token);
+        Assert.Equal(1, (await Driver.GetBacklogAsync(Token)).Waiting);
+    }
+
+    [Fact]
     public async Task Unknown_Job_Is_Not_Pending() => Assert.False(await Driver.IsPendingAsync("missing", Token));
 
     protected Task<JobClaim> ClaimAsync() => Driver.ClaimAsync(Reservation, Token).WaitAsync(TimeSpan.FromSeconds(10), Token);

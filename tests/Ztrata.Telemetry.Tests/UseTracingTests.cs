@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
 namespace Ztrata.Telemetry.Tests;
@@ -25,6 +26,20 @@ public sealed class UseTracingTests
         Assert.Equal(
             ["dispatch Shop.Routes.Greet", "run Shop.Routes.Greet"],
             exported.Where(static activity => activity.Source.Name == "Ztrata").Select(static activity => activity.DisplayName).Order());
+    }
+
+    [Fact]
+    public async Task Metrics_Can_Be_Exported_Next_To_Traces()
+    {
+        var exported = new List<Metric>();
+        await RunAsync(
+            [],
+            (options, export) => options.UseTracing(export).UseMetrics(metrics => metrics.Configure(builder => builder.AddInMemoryExporter(exported))),
+            static _ => { });
+
+        Assert.Superset(
+            new HashSet<string> { "http.server.request.duration", "messaging.client.sent.messages", "messaging.process.duration", "ztrata.job.wait_time" },
+            exported.Select(static metric => metric.Name).ToHashSet());
     }
 
     [Fact]

@@ -47,6 +47,14 @@ internal static class RouteEmitter
         Line(2, $"private static void Map{index}(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)");
         Line(2, "{");
 
+        if (handler.HealthRoute is { } healthRoute)
+        {
+            Line(3, $"var endpoint = global::Ztrata.Health.HealthRegistration.MapRoute(app, {Quote(route.Pattern)}, {Quote(route.File)}, {healthRoute});");
+            AppendAttributes();
+            Line(2, "}");
+            return;
+        }
+
         // Whether these are services is only known once the app is built.
         var bodyCandidates = new List<string>();
         for (var i = 0; i < parameters.Length; i++)
@@ -185,12 +193,16 @@ internal static class RouteEmitter
         Line(5, handler.HasResult ? $"await {Binding}.WriteAsync(context, {call});" : $"{call};");
         Line(4, "}));");
 
-        foreach (var attribute in handler.Attributes)
-        {
-            Line(3, $"global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint, {attribute});");
-        }
-
+        AppendAttributes();
         Line(2, "}");
+
+        void AppendAttributes()
+        {
+            foreach (var attribute in handler.Attributes)
+            {
+                Line(3, $"global::Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(endpoint, {attribute});");
+            }
+        }
     }
 
     private static void AppendRemaining(ParameterModel parameter, int index, Action<int, string> line)
