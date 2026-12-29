@@ -59,6 +59,7 @@ public class UserRepository : IUserRepository
 
 - [`Ztrata.Data`](https://www.nuget.org/packages/Ztrata.Data): Entity Framework Core models.
 - [`Ztrata.Inertia`](https://www.nuget.org/packages/Ztrata.Inertia): pages in React, Vue or Svelte.
+- [`Ztrata.Mail`](https://www.nuget.org/packages/Ztrata.Mail): emails as classes, sent over SMTP.
 - [`Ztrata.Telemetry`](https://www.nuget.org/packages/Ztrata.Telemetry): traces for the Aspire dashboard and other OpenTelemetry tools.
 
 See the [full documentation](https://github.com/ztrata/dotnet#readme).
