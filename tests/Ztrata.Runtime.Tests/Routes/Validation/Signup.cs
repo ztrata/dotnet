@@ -28,6 +28,14 @@ public record Signup(
             errors.Add(nameof(Email), "Try another.");
             errors.Add("Could not sign up.");
         }
+
+        if (Name == "keyed")
+        {
+            foreach (var key in Named!.Keys)
+            {
+                errors.Add($"{nameof(Named)}[{key}]", "That key is taken.");
+            }
+        }
     }
 }
 

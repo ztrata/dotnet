@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Ztrata.Tracing;
 
 namespace Ztrata.Queues;
 
@@ -142,29 +144,20 @@ internal sealed partial class QueueWorker(
     /// <summary>Runs a job, then tells the driver and anyone tracking it. Never throws.</summary>
     private async Task RunAsync(JobClaim claim, CancellationToken cancellationToken)
     {
-        using var lost = new CancellationTokenSource();
-        using var done = new CancellationTokenSource();
-        var extending = ExtendAsync(claim, lost, done.Token);
-
-        var result = await AttemptAsync(claim.Job, lost.Token, cancellationToken);
-
-        // This has to stop first. Otherwise, it could find that the claim is gone because the job has just finished.
-        await done.CancelAsync();
-        await extending;
-
-        // The job may have ignored that it was cancelled, but its result no longer counts.
-        if (lost.IsCancellationRequested)
+        JobResult result;
+        bool settled;
+        using (var activity = JobTracing.StartRun(claim.Job))
         {
-            result = JobResult.Lost;
+            result = await AttemptAsync(claim, cancellationToken);
+            if (result.Outcome is null)
+            {
+                // From here on, another server can finish the job.
+                tracker.SetStopped(claim);
+            }
+
+            settled = await SettleAsync(claim, result, activity);
         }
 
-        if (result.Outcome is null)
-        {
-            // From here on, another server can finish the job.
-            tracker.SetStopped(claim);
-        }
-
-        var settled = await SettleAsync(claim, result);
         if (result.Outcome is { } outcome)
         {
             if (settled)
@@ -179,8 +172,25 @@ internal sealed partial class QueueWorker(
         }
     }
 
+    /// <summary>Runs a job while keeping it reserved.</summary>
+    private async Task<JobResult> AttemptAsync(JobClaim claim, CancellationToken cancellationToken)
+    {
+        using var lost = new CancellationTokenSource();
+        using var done = new CancellationTokenSource();
+        var extending = ExtendAsync(claim, lost, done.Token);
+
+        var result = await AttemptAsync(claim.Job, lost.Token, cancellationToken);
+
+        // This has to stop first. Otherwise, it could find that the claim is gone because the job has just finished.
+        await done.CancelAsync();
+        await extending;
+
+        // The job may have ignored that it was cancelled, but its result no longer counts.
+        return lost.IsCancellationRequested ? JobResult.Lost : result;
+    }
+
     /// <summary>Tells the driver what happened to a job. Returns false if that may not have been saved.</summary>
-    private async Task<bool> SettleAsync(JobClaim claim, JobResult result)
+    private async Task<bool> SettleAsync(JobClaim claim, JobResult result, Activity? activity)
     {
         try
         {
@@ -197,13 +207,16 @@ internal sealed partial class QueueWorker(
             if (!held)
             {
                 LogClaimLost(claim.Job.Name);
+                result = JobResult.Lost;
             }
 
+            JobTracing.SetResult(activity, result.Name, result.Exception);
             return held;
         }
         catch (Exception exception)
         {
             LogSettleFailed(exception, claim.Job.Name);
+            JobTracing.SetResult(activity, "unsaved", exception);
             return false;
         }
     }
@@ -281,7 +294,7 @@ internal sealed partial class QueueWorker(
             {
                 var delay = handler.GetDelay(message.Attempt);
                 LogRetrying(exception, handler.JobType, message.Attempt, delay);
-                return JobResult.Retry(delay);
+                return JobResult.Retry(delay, exception);
             }
 
             LogFailed(exception, handler.JobType, message.Attempt);
@@ -388,6 +401,16 @@ internal sealed partial class QueueWorker(
     /// <summary>What to tell the driver, and the outcome if the job has finished as far as this app is concerned.</summary>
     private readonly record struct JobResult(JobAction Action, JobOutcome? Outcome, TimeSpan Delay = default, Exception? Exception = null)
     {
+        /// <summary>What traces call it.</summary>
+        public string Name => Action switch
+        {
+            JobAction.Complete => "succeeded",
+            JobAction.Retry => "retrying",
+            JobAction.Release => "interrupted",
+            JobAction.Fail => "failed",
+            _ => "lost",
+        };
+
         public static JobResult Succeeded => new(JobAction.Complete, JobOutcome.Succeeded);
 
         public static JobResult Interrupted => new(JobAction.Release, JobOutcome.Interrupted);
@@ -397,7 +420,7 @@ internal sealed partial class QueueWorker(
 
         public static JobResult Failed(Exception exception) => new(JobAction.Fail, JobOutcome.Failed, Exception: exception);
 
-        public static JobResult Retry(TimeSpan delay) => new(JobAction.Retry, null, delay);
+        public static JobResult Retry(TimeSpan delay, Exception exception) => new(JobAction.Retry, null, delay, exception);
     }
 
     // Only the type is logged, because a job's data may be private.

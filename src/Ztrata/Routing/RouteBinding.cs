@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Ztrata.Tracing;
 using Ztrata.Validation;
 
 namespace Ztrata.Routing;
@@ -16,6 +18,9 @@ namespace Ztrata.Routing;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class RouteBinding
 {
+    /// <summary>Lets traces of the request show which file handled it.</summary>
+    public static void TraceFile(HttpContext context, string file) => RequestTracing.SetFile(context, file);
+
     public static string? GetRouteValue(HttpContext context, string name) =>
         context.Request.RouteValues[name] is { } value ? Convert.ToString(value, CultureInfo.InvariantCulture) : null;
 
@@ -96,13 +101,22 @@ public static class RouteBinding
             return default;
         }
 
+        var type = (JsonTypeInfo<T>)GetJsonOptions(context).GetTypeInfo(typeof(T));
         T? value;
         try
         {
-            value = await request.ReadFromJsonAsync((JsonTypeInfo<T>)GetJsonOptions(context).GetTypeInfo(typeof(T)), context.RequestAborted);
+            value = await request.ReadFromJsonAsync(type, context.RequestAborted);
         }
         catch (JsonException exception)
         {
+            // The rest of the path can have a dictionary's keys in it, which are data from the request.
+            // It has the name as the request wrote it, which can differ in case from the name of the property.
+            var comparison = type.Options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (type.Properties.FirstOrDefault(property => IsWithin(exception.Path, property.Name, comparison)) is { } invalid)
+            {
+                RequestTracing.SetInvalid(context, [invalid.Name], FrozenSet<string>.Empty);
+            }
+
             // A value of the wrong type, such as text in a number field, is an error about that field.
             if (exception.Path is ['$', '.', .. var field]
                 && context.Features.Get<IValidationResponder>() is { } responder
@@ -149,6 +163,12 @@ public static class RouteBinding
 
         return context.Response.WriteAsJsonAsync(value, declared, cancellationToken: context.RequestAborted);
     }
+
+    /// <summary>Whether a path such as <c>$.items[0].count</c> starts with a property.</summary>
+    private static bool IsWithin(string? path, string property, StringComparison comparison) =>
+        path is not null
+        && path.StartsWith($"$.{property}", comparison)
+        && (path.Length == property.Length + 2 || path[property.Length + 2] is '.' or '[');
 
     private static bool TryParse<T>(string raw, [MaybeNullWhen(false)] out T value)
         where T : IParsable<T>

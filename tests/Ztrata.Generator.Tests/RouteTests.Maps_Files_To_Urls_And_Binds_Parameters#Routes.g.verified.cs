@@ -24,6 +24,7 @@ namespace Ztrata.Generated
                 new[] { "GET" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Index.cs");
                     await global::Ztrata.Routing.RouteBinding.WriteAsync(context, global::App.Routes.Home.Get());
                 }));
         }
@@ -37,6 +38,7 @@ namespace Ztrata.Generated
                 new[] { "GET" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/Index.cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetQueryValue(context, "search");
                     string p0 = raw0 is null ? default(string) : global::Ztrata.Routing.RouteBinding.ParseString(raw0, "search", ref error);
@@ -64,6 +66,7 @@ namespace Ztrata.Generated
                 new[] { "POST" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/Index.cs");
                     global::App.Routes.Users.CreateUser p0;
                     if (isService0)
                     {
@@ -94,6 +97,7 @@ namespace Ztrata.Generated
                 new[] { "GET" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/[UserId]/Posts/[Slug].cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "userId");
                     global::System.Guid p0 = global::Ztrata.Routing.RouteBinding.Parse<global::System.Guid>(raw0, "userId", ref error);
@@ -120,6 +124,7 @@ namespace Ztrata.Generated
                 new[] { "DELETE" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/[UserId]/Posts/[Slug].cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "userId");
                     int p0 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "userId", ref error);

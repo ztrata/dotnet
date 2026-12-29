@@ -12,6 +12,7 @@
     <Project Path="src/Ztrata.Data/Ztrata.Data.csproj" />
     <Project Path="src/Ztrata.Generator/Ztrata.Generator.csproj" />
     <Project Path="src/Ztrata.Inertia/Ztrata.Inertia.csproj" />
+    <Project Path="src/Ztrata.Telemetry/Ztrata.Telemetry.csproj" />
     <Project Path="src/Ztrata.Templates/Ztrata.Templates.csproj" />
     <Project Path="src/Ztrata/Ztrata.csproj" />
   </Folder>
@@ -20,6 +21,7 @@
     <Project Path="tests/Ztrata.Data.Tests/Ztrata.Data.Tests.csproj" />
     <Project Path="tests/Ztrata.Generator.Tests/Ztrata.Generator.Tests.csproj" />
     <Project Path="tests/Ztrata.Inertia.Tests/Ztrata.Inertia.Tests.csproj" />
+    <Project Path="tests/Ztrata.Telemetry.Tests/Ztrata.Telemetry.Tests.csproj" />
     <Project Path="tests/Ztrata.Runtime.Tests/Ztrata.Runtime.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">

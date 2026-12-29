@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,8 @@ namespace Ztrata.Inertia;
 /// <summary>A page: HTML on the first visit, and JSON from then on. Create one with <see cref="Inertia.Render"/>.</summary>
 public sealed class InertiaResult : IResult
 {
+    private static readonly ActivitySource Source = new("Ztrata.Inertia");
+
     internal InertiaResult(string component, object? props)
     {
         Component = component;
@@ -28,6 +31,22 @@ public sealed class InertiaResult : IResult
             throw new InvalidOperationException("Turn on Inertia to show pages, with builder.AddZtrata(options => options.UseInertia()).");
         }
 
+        using var activity = Source.HasListeners() ? Source.StartActivity($"render {Component}") : null;
+        activity?.SetTag("ztrata.inertia.component", Component);
+        try
+        {
+            await RenderAsync(context, activity);
+        }
+        catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            // The message is left out, because it may contain personal data.
+            activity?.SetTag("error.type", exception.GetType().FullName).SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
+    }
+
+    private async Task RenderAsync(HttpContext context, Activity? activity)
+    {
         var services = context.RequestServices;
         var options = services.GetRequiredService<IOptions<InertiaOptions>>().Value;
         var vite = services.GetRequiredService<Vite>();
@@ -35,7 +54,7 @@ public sealed class InertiaResult : IResult
 
         // The whole page is prepared first, so that an error in a prop is still a normal error response.
         var errors = errorCookie.Read(context);
-        var page = await WritePageAsync(context, options, vite.GetVersion(), errors);
+        var page = await WritePageAsync(context, options, vite.GetVersion(), errors, activity);
 
         var response = context.Response;
         response.Headers.Append("Vary", InertiaHeaders.Inertia);
@@ -61,7 +80,7 @@ public sealed class InertiaResult : IResult
     }
 
     private async Task<ReadOnlyMemory<byte>> WritePageAsync(
-        HttpContext context, InertiaOptions options, string version, IReadOnlyDictionary<string, string> errors)
+        HttpContext context, InertiaOptions options, string version, IReadOnlyDictionary<string, string> errors, Activity? activity)
     {
         var json = context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
         json.MakeReadOnly();
@@ -84,6 +103,7 @@ public sealed class InertiaResult : IResult
         writer.WriteString("component", Component);
 
         writer.WriteStartObject("props");
+        var start = writer.BytesCommitted + writer.BytesPending;
         WriteErrors(writer, errors, context.Request.Headers[InertiaHeaders.ErrorBag].ToString());
         foreach (var (name, (value, type)) in props)
         {
@@ -110,6 +130,13 @@ public sealed class InertiaResult : IResult
         }
 
         writer.WriteEndObject();
+        if (activity is not null)
+        {
+            // The opening brace came before the start.
+            activity.SetTag("ztrata.inertia.partial", filter.IsPartial);
+            activity.SetTag("ztrata.inertia.props.size", writer.BytesCommitted + writer.BytesPending - start + 1);
+        }
+
         writer.WriteString("url", context.Request.GetEncodedPathAndQuery());
         writer.WriteString("version", version);
 

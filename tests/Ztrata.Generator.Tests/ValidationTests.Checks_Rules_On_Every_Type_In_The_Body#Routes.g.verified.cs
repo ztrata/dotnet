@@ -22,6 +22,7 @@ namespace Ztrata.Generated
                 new[] { "GET" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Orders.cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetQueryValue(context, "page");
                     int p0 = string.IsNullOrEmpty(raw0) ? (int)(1) : global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "page", ref error);
@@ -50,6 +51,7 @@ namespace Ztrata.Generated
                 new[] { "POST" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Orders.cs");
                     global::App.Order p0;
                     if (isService0)
                     {

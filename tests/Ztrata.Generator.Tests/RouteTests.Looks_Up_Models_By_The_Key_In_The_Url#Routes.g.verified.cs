@@ -23,6 +23,7 @@ namespace Ztrata.Generated
                 new[] { "GET" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/People/[Id].cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "id");
                     var key0 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "id", ref error);
@@ -50,6 +51,7 @@ namespace Ztrata.Generated
                 new[] { "DELETE" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/[User]/Posts/[Post].cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "user");
                     var key0 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "user", ref error);
@@ -85,6 +87,7 @@ namespace Ztrata.Generated
                 new[] { "GET" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/[User]/Posts/[Post].cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "user");
                     var key0 = global::Ztrata.Routing.RouteBinding.Parse<int>(raw0, "user", ref error);
@@ -116,6 +119,7 @@ namespace Ztrata.Generated
                 new[] { "PUT" },
                 (global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>
                 {
+                    global::Ztrata.Routing.RouteBinding.TraceFile(context, "Routes/Users/[User]/Posts/[Post].cs");
                     string error = null;
                     var raw0 = global::Ztrata.Routing.RouteBinding.GetRouteValue(context, "post");
                     var key0 = global::Ztrata.Routing.RouteBinding.Parse<global::System.Guid>(raw0, "post", ref error);

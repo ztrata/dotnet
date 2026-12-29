@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Ztrata.Routing;
+using Ztrata.Tracing;
 
 namespace Ztrata.Validation;
 
@@ -11,6 +12,10 @@ namespace Ztrata.Validation;
 public sealed class ValidationRun(HttpContext context)
 {
     private readonly Dictionary<string, List<string>> _errors = [];
+
+    /// <summary>The paths whose items may have keys from the request, which traces leave out.</summary>
+    private readonly HashSet<string> _keyed = new(StringComparer.Ordinal);
+
     private readonly HashSet<object> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly JsonNamingPolicy? _naming = RouteBinding.GetJsonOptions(context).PropertyNamingPolicy;
 
@@ -30,6 +35,13 @@ public sealed class ValidationRun(HttpContext context)
     {
         var name = jsonName ?? _naming?.ConvertName(property) ?? property;
         return path.Length == 0 ? name : $"{path}.{name}";
+    }
+
+    /// <summary>Adds the key of a dictionary's item to a path.</summary>
+    public string JoinKey<TKey>(string path, TKey key)
+    {
+        _keyed.Add(path);
+        return $"{path}[{key}]";
     }
 
     /// <summary>Checks a single value.</summary>
@@ -59,7 +71,14 @@ public sealed class ValidationRun(HttpContext context)
     {
         foreach (var (property, message) in errors.Items)
         {
-            Add(property.Length == 0 ? path : Join(path, property, getJsonName?.Invoke(property)), message);
+            if (property.Length == 0)
+            {
+                Add(path, message);
+            }
+            else
+            {
+                AddMember(path, property, getJsonName, message);
+            }
         }
     }
 
@@ -71,6 +90,7 @@ public sealed class ValidationRun(HttpContext context)
             return false;
         }
 
+        RequestTracing.SetInvalid(context, _errors.Keys, _keyed);
         var errors = _errors.ToDictionary(static error => error.Key, static error => error.Value.ToArray());
         if (context.Features.Get<IValidationResponder>() is not { } responder || !await responder.TryRespondAsync(context, errors))
         {
@@ -87,7 +107,7 @@ public sealed class ValidationRun(HttpContext context)
             var members = result.MemberNames.ToArray();
             foreach (var member in members)
             {
-                Add(Join(path, member, getJsonName?.Invoke(member)), result.ErrorMessage);
+                AddMember(path, member, getJsonName, result.ErrorMessage);
             }
 
             if (members.Length == 0)
@@ -95,6 +115,20 @@ public sealed class ValidationRun(HttpContext context)
                 Add(path, result.ErrorMessage);
             }
         }
+    }
+
+    /// <summary>Adds an error about a member that the app has named itself.</summary>
+    private void AddMember(string path, string member, Func<string, string?>? getJsonName, string? message)
+    {
+        var full = Join(path, member, getJsonName?.Invoke(member));
+
+        // The app can name an item too, such as "Named[key]", and only the app knows whether that is a key.
+        if (full.IndexOf('[', path.Length) is >= 0 and var start)
+        {
+            _keyed.Add(full[..start]);
+        }
+
+        Add(full, message);
     }
 
     private void Add(string path, string? message)
