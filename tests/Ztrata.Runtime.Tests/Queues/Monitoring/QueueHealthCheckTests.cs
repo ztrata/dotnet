@@ -63,6 +63,25 @@ public sealed class QueueHealthCheckTests : QueueServerTest
     }
 
     [Fact]
+    public async Task Driver_That_Does_Not_Answer_Is_A_Problem()
+    {
+        // It ignores its cancellation token too.
+        var server = await StartAsync(
+            configureDriver: static driver => driver.ReadingBacklog = static () => new TaskCompletionSource().Task,
+            configureOptions: AddCheck);
+
+        // One wait checks on tracked jobs, and the other is for the driver.
+        var checking = CheckAsync(server);
+        await Clock.AdvanceAsync(TimeSpan.FromSeconds(9), waits: 2, Token);
+        Assert.False(checking.IsCompleted);
+
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        var entry = await checking.WaitAsync(Token);
+        Assert.Equal(HealthStatus.Unhealthy, entry.Status);
+        Assert.Equal("The queue's driver did not answer within 10 seconds.", entry.Description);
+    }
+
+    [Fact]
     public async Task Driver_That_Can_Not_Tell_Is_Not_A_Problem()
     {
         var server = await StartAsync(configureDriver: static driver => driver.ReportsBacklog = false, configureOptions: AddCheck);

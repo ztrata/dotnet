@@ -3,11 +3,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Ztrata.Queues;
 
 /// <param name="monitor">Null if the app has no jobs.</param>
-internal sealed class QueueHealthCheck(QueueMonitor? monitor, IQueueDriver? driver, TimeSpan maxWait) : IHealthCheck
+internal sealed class QueueHealthCheck(QueueMonitor? monitor, TimeSpan maxWait) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        if (monitor is null || driver is null)
+        if (monitor is null)
         {
             return HealthCheckResult.Healthy("The app has no jobs.");
         }
@@ -17,8 +17,8 @@ internal sealed class QueueHealthCheck(QueueMonitor? monitor, IQueueDriver? driv
             return new(context.Registration.FailureStatus, "The queue's worker is not running.");
         }
 
-        // If this throws, ASP.NET Core reports it as a failure.
-        var backlog = await driver.GetBacklogAsync(cancellationToken);
+        // If this throws, such as when the driver doesn't answer in time, ASP.NET Core reports it as a failure.
+        var backlog = await monitor.GetBacklogAsync(cancellationToken);
         return backlog.OldestWait switch
         {
             null => HealthCheckResult.Healthy("The queue's worker is running. Its driver can't tell how long jobs have waited."),

@@ -41,7 +41,7 @@ public sealed class QueueSetup : ZOptions
 
         Services.AddHealthChecks().Add(new(
             name,
-            provider => new QueueHealthCheck(provider.GetService<QueueMonitor>(), provider.GetService<IQueueDriver>(), limit),
+            provider => new QueueHealthCheck(provider.GetService<QueueMonitor>(), limit),
             failureStatus,
             tags));
         return this;

@@ -10,12 +10,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
     private readonly Queue<DueJob> _jobs = new();
 
     /// <summary>Failed jobs that may not be due yet, ordered by when they are according to <see cref="Milliseconds"/>.</summary>
-    private readonly PriorityQueue<JobMessage, long> _retries = new();
-
-    /// <summary>
-    /// Failed jobs that are due, oldest first. They are kept apart so that they can be counted without looking at every retry.
-    /// </summary>
-    private readonly Queue<DueJob> _dueRetries = new();
+    private readonly RetryQueue _retries = new();
 
     /// <summary>The token of the claim for each job, or null if it is waiting.</summary>
     private readonly Dictionary<string, string?> _pending = [];
@@ -33,7 +28,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         {
             lock (_lock)
             {
-                return _jobs.Count + _dueRetries.Count + _retries.Count;
+                return _jobs.Count + _retries.Count;
             }
         }
     }
@@ -67,13 +62,18 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             lock (_lock)
             {
                 var now = Milliseconds;
-                MoveDueRetries(now);
-                if (_dueRetries.TryDequeue(out var job) || _jobs.TryDequeue(out job))
+                var hasRetry = _retries.TryPeek(out var due);
+                if (hasRetry && due <= now && _retries.TryDequeue(out var retry, out _))
+                {
+                    return Claim(new(retry, due), now);
+                }
+
+                if (_jobs.TryDequeue(out var job))
                 {
                     return Claim(job, now);
                 }
 
-                if (_retries.TryPeek(out _, out var due))
+                if (hasRetry)
                 {
                     wait = TimeSpan.FromMilliseconds(due - now);
                 }
@@ -97,7 +97,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         lock (_lock)
         {
             var now = Milliseconds;
-            if (_jobs.TryDequeue(out var job) || _dueRetries.TryDequeue(out job))
+            if (_jobs.TryDequeue(out var job))
             {
                 return Claim(job, now);
             }
@@ -146,7 +146,6 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         lock (_lock)
         {
             var now = Milliseconds;
-            MoveDueRetries(now);
 
             // Both are in the order that jobs were due, so the oldest job is at the front of one of them.
             var oldest = now;
@@ -155,26 +154,17 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
                 oldest = job.DueAt;
             }
 
-            if (_dueRetries.TryPeek(out var retry))
+            // A retry that isn't due yet is later than now, so it changes nothing.
+            if (_retries.TryPeek(out var due))
             {
-                oldest = Math.Min(oldest, retry.DueAt);
+                oldest = Math.Min(oldest, due);
             }
 
             return Task.FromResult(new QueueBacklog
             {
-                Waiting = _jobs.Count + _dueRetries.Count,
+                Waiting = _jobs.Count + _retries.CountDue(now),
                 OldestWait = TimeSpan.FromMilliseconds(now - oldest),
             });
-        }
-    }
-
-    /// <summary>Each retry is only moved once, so this stays fast however many there are.</summary>
-    private void MoveDueRetries(long now)
-    {
-        while (_retries.TryPeek(out var job, out var due) && due <= now)
-        {
-            _retries.Dequeue();
-            _dueRetries.Enqueue(new(job, due));
         }
     }
 

@@ -257,7 +257,7 @@ groups:
 
 For jobs that failed for good, use `increase(messaging_process_duration_seconds_count{ztrata_job_result="failed"}[10m]) > 0`.
 
-There is also a health check, which reports a problem if the oldest job has been due for longer than a limit, or if the queue's worker has stopped. The limit is five minutes if you leave it out:
+There is also a health check, which reports a problem if the oldest job has been due for longer than a limit, or if the queue's worker has stopped. A driver that fails, or doesn't answer within ten seconds, is a problem too. The limit is five minutes if you leave it out:
 
 ```csharp
 using Ztrata.Queues;

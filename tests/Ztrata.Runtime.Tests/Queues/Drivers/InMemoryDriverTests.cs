@@ -61,5 +61,56 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
         Assert.Equal(new() { Waiting = 1, OldestWait = TimeSpan.FromMinutes(3) }, await driver.GetBacklogAsync(Token));
     }
 
+    [Fact]
+    public async Task Retries_Are_Counted_And_Claimed_By_When_They_Are_Due()
+    {
+        var clock = new QueueClock();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(clock);
+        JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
+        await using var provider = services.BuildServiceProvider();
+        var driver = provider.GetRequiredService<IQueueDriver>();
+
+        var claims = new Queue<JobClaim>();
+        for (var i = 0; i < 300; i++)
+        {
+            await driver.EnqueueAsync(CreateJob($"{i}"), Token);
+            claims.Enqueue(await driver.ClaimAsync(Reservation, Token));
+        }
+
+        // Compares the driver with a sorted list while retries come and go. Many are due at the same time.
+        // Time is in whole seconds, because the fake clock is not exact to the millisecond.
+        var random = new Random(1);
+        var expected = new List<(string Id, int DueAt)>();
+        var now = 0;
+        for (var i = 0; i < 5000; i++)
+        {
+            if (random.Next(2) == 0 && claims.TryDequeue(out var held))
+            {
+                var delay = random.Next(200);
+                Assert.True(await driver.RetryAsync(held, TimeSpan.FromSeconds(delay), Token));
+                var index = expected.FindIndex(job => job.DueAt > now + delay);
+                expected.Insert(index < 0 ? expected.Count : index, (held.Job.Id, now + delay));
+            }
+            else if (expected.Count > 0 && expected[0].DueAt <= now)
+            {
+                var claim = await driver.ClaimAsync(Reservation, Token);
+                Assert.Equal((expected[0].Id, TimeSpan.FromSeconds(now - expected[0].DueAt)), (claim.Job.Id, claim.Waited));
+                expected.RemoveAt(0);
+                claims.Enqueue(claim);
+            }
+
+            if (random.Next(4) == 0)
+            {
+                var passed = random.Next(1, 5);
+                clock.Advance(TimeSpan.FromSeconds(passed));
+                now += passed;
+            }
+
+            var due = expected.Count(job => job.DueAt <= now);
+            var oldest = TimeSpan.FromSeconds(due > 0 ? now - expected[0].DueAt : 0);
+            Assert.Equal(new() { Waiting = due, OldestWait = oldest }, await driver.GetBacklogAsync(Token));
+        }
+    }
+
     public void Dispose() => _services.Dispose();
 }

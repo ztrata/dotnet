@@ -97,6 +97,22 @@ internal sealed partial class QueueMonitor
         }
     }
 
+    /// <summary>Asks the driver, but doesn't wait forever, even if the driver ignores its cancellation token.</summary>
+    /// <exception cref="TimeoutException">The driver didn't answer in time.</exception>
+    public async Task<QueueBacklog> GetBacklogAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource(ReadTimeout, _clock);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+        try
+        {
+            return await _driver.GetBacklogAsync(stop.Token).WaitAsync(stop.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException exception) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The queue's driver did not answer within {ReadTimeout.TotalSeconds} seconds.", exception);
+        }
+    }
+
     private static TagList CreateTags(string operation, string job, Exception? exception)
     {
         var tags = new TagList
@@ -139,8 +155,7 @@ internal sealed partial class QueueMonitor
     {
         try
         {
-            using var timeout = new CancellationTokenSource(ReadTimeout, _clock);
-            return await _driver.GetBacklogAsync(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+            return await GetBacklogAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
