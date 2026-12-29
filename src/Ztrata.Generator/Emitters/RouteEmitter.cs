@@ -81,6 +81,7 @@ internal static class RouteEmitter
         Line(4, $"new[] {{ {Quote(handler.Verb)} }},");
         Line(4, "(global::Microsoft.AspNetCore.Http.RequestDelegate)(async context =>");
         Line(4, "{");
+        Line(5, $"{Binding}.TraceFile(context, {Quote(route.File)});");
 
         // Values from the URL come first, so a bad request is rejected before the body is read.
         var hasUrlValues = parameters.Any(static parameter => parameter.Source is ParameterSource.Route or ParameterSource.Query);

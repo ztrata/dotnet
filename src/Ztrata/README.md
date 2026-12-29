@@ -52,10 +52,12 @@ public class UserRepository : IUserRepository
 - **Validation:** .NET's validation attributes on a request body are checked before your handler runs.
 - **CSRF protection:** requests from other sites are refused if the app signs users in with cookies.
 - **Background jobs:** implement `IShouldQueue`, then call `DispatchAsync`. Add `[Retry]` to run failed jobs again.
+- **Tracing:** any OpenTelemetry tool can show your routes, jobs and refused requests. Add `Ztrata.Telemetry` to turn it on.
 
 ## Related packages
 
 - [`Ztrata.Data`](https://www.nuget.org/packages/Ztrata.Data): Entity Framework Core models.
 - [`Ztrata.Inertia`](https://www.nuget.org/packages/Ztrata.Inertia): pages in React, Vue or Svelte.
+- [`Ztrata.Telemetry`](https://www.nuget.org/packages/Ztrata.Telemetry): traces for the Aspire dashboard and other OpenTelemetry tools.
 
 See the [full documentation](https://github.com/ztrata/dotnet#readme).

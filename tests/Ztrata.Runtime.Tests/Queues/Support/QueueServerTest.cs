@@ -35,7 +35,7 @@ public abstract class QueueServerTest : IAsyncLifetime
         return default;
     }
 
-    public async ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         foreach (var server in _servers)
         {

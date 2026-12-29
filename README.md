@@ -625,6 +625,49 @@ Inertia.Render("users/index", new
 
 To leave the app from a route, such as for a payment page, return `Inertia.Location("https://...")`.
 
+## Tracing
+
+Ztrata reports what it does through .NET's own tracing, so any OpenTelemetry tool can show it, in development and in production. Add the `Ztrata.Telemetry` package, and turn it on in `Program.cs`:
+
+```csharp
+builder.AddZtrata(options => options.UseTracing(tracing => tracing.AddOtlpExporter()));
+```
+
+This traces requests, jobs and Inertia pages, and sends them to `localhost:4317`, or to the address in the `OTEL_EXPORTER_OTLP_ENDPOINT` environment variable. To see them, run the Aspire dashboard, then open `http://localhost:18888` and use the app:
+
+```sh
+docker run --rm -p 18888:18888 -p 4317:18889 -e ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true mcr.microsoft.com/aspire/dashboard:latest
+```
+
+For anything else, such as another exporter or sampling, `tracing.Configure(...)` gives you OpenTelemetry's own builder.
+
+If the app already has an exporter, as with Aspire's `ServiceDefaults`, call `options.UseTracing()` without adding another. If you set up OpenTelemetry yourself, you don't need the package: add `AddAspNetCoreInstrumentation()` and `AddSource("Ztrata*")` to your own tracing.
+
+| Source | Span | What it is |
+|---|---|---|
+| `Microsoft.AspNetCore` | The request | ASP.NET Core's own span, to which Ztrata adds the route's file and fields that weren't valid. |
+| `Ztrata` | `dispatch <job>` | A job is put in the queue. |
+| `Ztrata` | `run <job>` | One attempt at a job. It has a trace of its own, with a link to the `dispatch` span, even on another server. |
+| `Ztrata.Inertia` | `render <component>` | A page is rendered, including the props it loads. |
+
+| Attribute | On | Value |
+|---|---|---|
+| `code.file.path` | The request | The file that handled it, such as `Routes/Users/Index.cs`. |
+| `ztrata.validation.failed_fields` | The request | The fields that weren't valid, such as `items[].count`. Only there if the request was refused for them. An empty name stands for the body as a whole. |
+| `messaging.system.name` | Jobs | Always `ztrata`. |
+| `messaging.operation.name` | Jobs | `dispatch` or `run`. |
+| `messaging.operation.type` | Jobs | `send` or `process`. |
+| `messaging.message.id` | Jobs | The job's ID, which stays the same when it is retried. |
+| `ztrata.job.name` | Jobs | The full name of its class, or its `[JobName]`. |
+| `ztrata.job.attempt` | `run` | Starts at 1. |
+| `ztrata.job.result` | `run` | `succeeded`, `retrying`, `failed`, `interrupted` if the app shut down, or `lost` if its reservation ran out. |
+| `ztrata.inertia.component` | `render` | The component's name. |
+| `ztrata.inertia.partial` | `render` | Whether it was a partial reload. |
+| `ztrata.inertia.props.size` | `render` | The size of the props as JSON, in bytes. |
+| `error.type` | Jobs, `render` | The type of the exception, if there was one. |
+
+Ztrata never includes a job's properties, the values of fields or props, the keys of dictionaries, or the messages of exceptions, as those can hold personal data.
+
 ## Command Line
 
 Create an app, then add to it from anywhere inside its folder:

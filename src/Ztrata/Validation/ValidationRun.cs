@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Ztrata.Routing;
+using Ztrata.Tracing;
 
 namespace Ztrata.Validation;
 
@@ -71,6 +72,7 @@ public sealed class ValidationRun(HttpContext context)
             return false;
         }
 
+        RequestTracing.SetInvalid(context, _errors.Keys);
         var errors = _errors.ToDictionary(static error => error.Key, static error => error.Value.ToArray());
         if (context.Features.Get<IValidationResponder>() is not { } responder || !await responder.TryRespondAsync(context, errors))
         {
