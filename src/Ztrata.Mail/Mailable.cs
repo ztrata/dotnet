@@ -6,10 +6,10 @@ public abstract class Mailable
     /// <summary>Says who the email is for, and what is in it.</summary>
     protected abstract void Build(MailBuilder mail);
 
-    internal MailMessage ToMessage(MailAddress? defaultFrom)
+    internal MailBuilder Write()
     {
-        var builder = new MailBuilder();
+        var builder = new MailBuilder(GetType().Name);
         Build(builder);
-        return builder.ToMessage(GetType().Name, defaultFrom);
+        return builder;
     }
 }

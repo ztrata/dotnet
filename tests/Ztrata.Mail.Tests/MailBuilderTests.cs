@@ -7,9 +7,9 @@ public sealed class MailBuilderTests
     [Fact]
     public void Default_Sender_Can_Be_Overridden()
     {
-        Assert.Same(Sender, TestMail.Simple.ToMessage(Sender).From);
+        Assert.Same(Sender, TestMail.Simple.Write().ToMessage(Sender).From);
 
-        var message = new TestMail(static mail => mail.From("sales@example.org").To("ada@example.com").Text("Hi")).ToMessage(Sender);
+        var message = new TestMail(static mail => mail.From("sales@example.org").To("ada@example.com").Text("Hi")).Write().ToMessage(Sender);
         Assert.Equal("sales@example.org", message.From.Email);
         Assert.EndsWith("@example.org", message.Id);
     }
@@ -22,7 +22,7 @@ public sealed class MailBuilderTests
         AssertError("TestMail has no content", static mail => mail.To("ada@example.com").Text(" "), Sender);
 
         static void AssertError(string expected, Action<MailBuilder> build, MailAddress? sender) =>
-            Assert.StartsWith(expected, Assert.Throws<InvalidOperationException>(() => new TestMail(build).ToMessage(sender)).Message);
+            Assert.StartsWith(expected, Assert.Throws<InvalidOperationException>(() => new TestMail(build).Write().ToMessage(sender)).Message);
     }
 
     [Theory]
@@ -53,7 +53,7 @@ public sealed class MailBuilderTests
         var message = new TestMail(static mail => mail
             .To("ada@example.com", "Ada\r\nBcc: eve@example.com")
             .Subject("Welcome\nX-Header: 1")
-            .Attach("a\r\nb.txt", [])).ToMessage(Sender);
+            .Attach("a\r\nb.txt", [])).Write().ToMessage(Sender);
 
         Assert.Equal("Ada  Bcc: eve@example.com", message.To[0].Name);
         Assert.Equal("Welcome X-Header: 1", message.Subject);
@@ -64,10 +64,10 @@ public sealed class MailBuilderTests
     public void Attachments_Get_Their_Type_From_Their_Name()
     {
         var message = new TestMail(static mail => mail
-            .To("ada@example.com").Attach("invoice.pdf", [1]).Attach("data", [2], "text/csv")).ToMessage(Sender);
+            .To("ada@example.com").Attach("invoice.pdf", [1]).Attach("data", [2], "text/csv")).Write().ToMessage(Sender);
 
         Assert.Equal(["application/pdf", "text/csv"], message.Attachments.Select(static file => file.ContentType));
         Assert.Throws<ArgumentException>(static () =>
-            new TestMail(static mail => mail.To("ada@example.com").Attach("a", [], "nonsense")).ToMessage(Sender));
+            new TestMail(static mail => mail.To("ada@example.com").Attach("a", [], "nonsense")).Write().ToMessage(Sender));
     }
 }

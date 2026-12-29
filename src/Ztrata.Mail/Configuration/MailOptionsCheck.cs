@@ -9,6 +9,12 @@ internal sealed class MailOptionsCheck(IHostEnvironment environment, IServicePro
 {
     public ValidateOptionsResult Validate(string? name, MailOptions options)
     {
+        if (options.BaseUrl is { } url
+            && (!url.IsAbsoluteUri || url.Scheme is not ("http" or "https") || url.Query.Length > 0 || url.Fragment.Length > 0))
+        {
+            return ValidateOptionsResult.Fail("Mail:BaseUrl must be the app's whole address, such as https://example.com.");
+        }
+
         // Another package's transport checks its own settings.
         if (options.SavesFiles(environment) || services.IsService(typeof(IMailTransport)))
         {

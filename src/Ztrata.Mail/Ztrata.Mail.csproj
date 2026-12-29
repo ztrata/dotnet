@@ -1,11 +1,12 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <Description>Emails as classes for Ztrata, sent over SMTP, and saved as files in development.</Description>
+    <Description>Emails as classes for Ztrata, written as Razor components, sent over SMTP, and saved as files in development.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="AngleSharp" />
     <PackageReference Include="MailKit" />
     <ProjectReference Include="..\Ztrata\Ztrata.csproj" />
   </ItemGroup>
