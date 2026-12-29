@@ -116,7 +116,7 @@ When an app signs users in with a cookie, another site could make their browser 
 
 These requests aren't refused:
 
-- Requests with a token in the `Authorization` header, such as a bearer token. Basic and Windows authentication are still checked, because browsers can send those by themselves.
+- Requests with a token in the `Authorization` header, such as a bearer token, and no cookies. With cookies, they are checked, as the app may sign the user in with those instead. Basic and Windows authentication are always checked, because browsers can send those by themselves.
 - Requests with neither `Sec-Fetch-Site` nor `Origin`, which come from clients that aren't browsers, such as `curl` or another server.
 - `GET` requests, so a `GET` route should never change anything.
 
@@ -131,8 +131,6 @@ public static class PaymentWebhook
     public static async Task<IResult> Post(HttpRequest request) { /* ... */ }
 }
 ```
-
-ASP.NET Core's `DisableAntiforgery()` and `[RequireAntiforgeryToken(false)]` turn the check off for an endpoint too.
 
 To let one other site send requests as the user, such as a frontend on its own domain, trust its origin. It usually needs a CORS policy as well:
 

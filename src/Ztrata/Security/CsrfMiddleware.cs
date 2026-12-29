@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
@@ -36,7 +35,7 @@ internal sealed partial class CsrfMiddleware(
         if (IsSafe(request.Method)
             || IsFromThisSite(request)
             || HasOwnCredentials(request)
-            || context.GetEndpoint()?.Metadata.GetMetadata<IAntiforgeryMetadata>() is { RequiresValidation: false }
+            || context.GetEndpoint()?.Metadata.GetMetadata<AllowCrossSiteAttribute>() is not null
             || !await IsEnabledAsync(context))
         {
             await next(context);
@@ -71,17 +70,29 @@ internal sealed partial class CsrfMiddleware(
         // Older browsers, and pages without HTTPS, only send the origin. Clients that aren't browsers send neither header.
         return site.Length == 0
             && (origin.Length == 0
-                || string.Equals(origin, GetOrigin(request), StringComparison.OrdinalIgnoreCase));
+                || IsAppOrigin(origin, request));
     }
+
+    /// <summary>Compares them as URLs, as a proxy can add the default port to the host, which browsers leave out.</summary>
+    private static bool IsAppOrigin(string origin, HttpRequest request) =>
+        Uri.TryCreate(origin, UriKind.Absolute, out var from)
+        && Uri.TryCreate(GetOrigin(request), UriKind.Absolute, out var app)
+        && Uri.Compare(from, app, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) == 0;
 
     private static string GetOrigin(HttpRequest request) => $"{request.Scheme}://{request.Host.ToUriComponent()}";
 
     /// <summary>
     /// Whether the request has a token that its sender must have added, such as a bearer token. Browsers can add the
-    /// credentials of the other schemes by themselves, just like cookies.
+    /// credentials of the other schemes by themselves, just like cookies. A token doesn't count if there are cookies as well,
+    /// as the app may sign the user in with those instead.
     /// </summary>
     private static bool HasOwnCredentials(HttpRequest request)
     {
+        if (request.Headers.Cookie.Count > 0)
+        {
+            return false;
+        }
+
         var header = request.Headers.Authorization.ToString().AsSpan().Trim();
         var end = header.IndexOf(' ');
         var scheme = end < 0 ? header : header[..end];

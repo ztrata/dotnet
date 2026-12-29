@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
@@ -95,6 +96,56 @@ public sealed class CsrfTests
         await using var app = await StartAsync();
 
         Assert.Equal(expected, await SendAsync(app, "POST", Url, site: "cross-site", authorization: authorization));
+    }
+
+    [Theory]
+    [InlineData("cross-site", null, HttpStatusCode.Forbidden)]
+    [InlineData(null, "https://evil.test", HttpStatusCode.Forbidden)]
+    [InlineData("same-origin", null, HttpStatusCode.OK)]
+    [InlineData(null, null, HttpStatusCode.OK)]
+    public async Task A_Token_Does_Not_Skip_The_Check_When_There_Are_Cookies(string? site, string? origin, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+
+        Assert.Equal(expected, await SendAsync(app, "POST", Url, site, origin, authorization: "Bearer abc", cookie: "session=abc"));
+    }
+
+    [Theory]
+    [InlineData("https://app.example.com/transfers", "app.example.com:443", "https://app.example.com", HttpStatusCode.OK)]
+    [InlineData("http://app.example.com/transfers", "app.example.com:80", "http://app.example.com", HttpStatusCode.OK)]
+    [InlineData("https://app.example.com/transfers", "App.Example.com", "https://app.example.com", HttpStatusCode.OK)]
+    [InlineData("https://app.example.com/transfers", "app.example.com:80", "https://app.example.com", HttpStatusCode.Forbidden)]
+    [InlineData("http://app.example.com/transfers", "app.example.com:443", "http://app.example.com", HttpStatusCode.Forbidden)]
+    public async Task The_Default_Port_Is_The_Same_As_No_Port(string url, string host, string origin, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+        var request = CreateRequest("POST", url, origin: origin);
+        request.Headers.Host = host;
+
+        using var response = await app.GetTestClient().SendAsync(request, Token);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Turning_Off_Antiforgery_Does_Not_Skip_The_Check()
+    {
+        await using var app = await StartAsync(configureApp: app =>
+        {
+            app.MapPost("/disabled", () => "changed").DisableAntiforgery();
+            app.MapPost("/not-required", [RequireAntiforgeryToken(false)] () => "changed");
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync(app, "POST", "/disabled", site: "cross-site"));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync(app, "POST", "/not-required", site: "cross-site"));
+    }
+
+    [Fact]
+    public async Task An_Endpoint_Outside_The_Routes_Folder_Can_Opt_Out()
+    {
+        await using var app = await StartAsync(configureApp: app => app.MapPost("/mapped", [AllowCrossSite] () => "changed"));
+
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(app, "POST", "/mapped", site: "cross-site"));
     }
 
     [Fact]
