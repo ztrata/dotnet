@@ -39,6 +39,15 @@ internal sealed class SmtpTransport(IOptions<MailOptions> options) : IMailTransp
             // Not kept as the inner exception, as that would be logged with the addresses in it.
             throw new MailRefusedException((int)exception.StatusCode, exception.ResponseText ?? "");
         }
+        catch (AuthenticationException exception)
+        {
+            // Not kept as the inner exception either, as what the server said can include the account's address.
+            // Not a MailRefusedException, as the email itself is fine and can be sent once the settings are right.
+            var status = exception.InnerException is SmtpCommandException refusal
+                ? string.Create(CultureInfo.InvariantCulture, $" with status {(int)refusal.StatusCode}")
+                : "";
+            throw new System.Security.Authentication.AuthenticationException($"The mail server refused the username and password{status}.");
+        }
 
         try
         {

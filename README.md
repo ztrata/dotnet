@@ -775,7 +775,7 @@ Keep the password out of your code, such as in the `Mail__Smtp__Password` enviro
 | `Username`, `Password` | | Leave both out if the server doesn't need them. |
 | `Timeout` | `00:00:30` | How long sending an email may take in total. |
 
-If the server refuses an email, `SendAsync` throws a `MailRefusedException`. Its `IsPermanent` says whether trying again is pointless. Its message leaves out what the server said, because that often includes addresses. If you need it, it is in `Response`.
+If the server refuses an email, `SendAsync` throws a `MailRefusedException`. Its `IsPermanent` says whether trying again is pointless. Its message leaves out what the server said, because that often includes addresses. If you need it, it is in `Response`. If the server refuses the username and password, it throws an `AuthenticationException` from `System.Security.Authentication` with only the status.
 
 Ztrata doesn't log addresses, subjects or content.
 

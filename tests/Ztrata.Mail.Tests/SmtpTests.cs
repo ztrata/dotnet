@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Authentication;
 using System.Text;
 using MimeKit;
 
@@ -90,6 +91,20 @@ public sealed class SmtpTests
         Assert.Equal(isPermanent, exception.IsPermanent);
         Assert.Equal("<ada@example.com> refused", exception.Response);
         Assert.DoesNotContain("ada@example.com", exception.ToString());
+        Assert.Empty(server.Emails);
+    }
+
+    [Theory]
+    [InlineData(535)]
+    [InlineData(454)]
+    public async Task Refused_Sign_Ins_Give_The_Status_Without_Addresses(int status)
+    {
+        await using var server = new SmtpServer { Responses = { ["AUTH"] = $"{status} <user@example.com> refused" } };
+        await using var app = CreateApp(server, static smtp => (smtp.Username, smtp.Password) = ("user@example.com", "pass"));
+
+        var exception = await Assert.ThrowsAsync<AuthenticationException>(() => app.Mailer.SendAsync(TestMail.Simple, Token));
+        Assert.Equal($"The mail server refused the username and password with status {status}.", exception.Message);
+        Assert.DoesNotContain("user@example.com", exception.ToString());
         Assert.Empty(server.Emails);
     }
 

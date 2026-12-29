@@ -44,6 +44,20 @@ public sealed class SetupTests
     }
 
     [Fact]
+    public async Task Development_Can_Save_Many_Emails_At_Once()
+    {
+        await using var app = new MailApp("Development", static mail => mail.From = Sender);
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, 200),
+            new ParallelOptions { MaxDegreeOfParallelism = 32, CancellationToken = Token },
+            async (_, token) => await app.Mailer.SendAsync(TestMail.Simple, token));
+
+        var files = app.SavedFiles;
+        Assert.Equal(200, files.Length);
+        Assert.Equal("*\n", await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(files[0])!, ".gitignore"), Token));
+    }
+
+    [Fact]
     public async Task Development_Can_Send_Emails()
     {
         await using var server = new SmtpServer();
