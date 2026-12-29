@@ -264,12 +264,48 @@ using Ztrata.Queues;
 
 builder.AddZtrata(options => options
     .UseQueue()
-    .WithHealthChecks(maxWait: TimeSpan.FromMinutes(10)));
+    .WithHealthChecks(url: "/health/queue", maxWait: TimeSpan.FromMinutes(10)));
 ```
 
-Give it a URL with ASP.NET Core's `MapHealthChecks`.
+The URL only responds with this check, and anyone can request it. To restrict it, or to combine it with other checks, leave out `url` and add a [health route](#health-checks) for `queue`.
 
-**Don't use it to restart servers**, such as in a liveness probe of Kubernetes. A restart doesn't make a busy queue any faster: it interrupts the jobs that are running, and can lose those in memory. It shouldn't decide whether a server gets requests either, as every server that shares the queue would be taken out at once. Use it to alert someone, and point probes at a URL that leaves the queue out.
+**Don't use it to restart servers**, such as in a liveness probe of Kubernetes. A restart doesn't make a busy queue any faster: it interrupts the jobs that are running, and can lose those in memory. It shouldn't decide whether a server gets requests either, as every server that shares the queue would be taken out at once. Use `/health/queue` to alert someone, and point probes at a health route that leaves the queue out.
+
+### Health Checks
+
+To let monitoring find out whether the app works, mark a class that implements ASP.NET Core's `IHealthCheck`. Its constructor can take services:
+
+```csharp
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Ztrata.Health;
+
+[HealthCheck("payments")]
+public class PaymentsCheck(IPaymentClient payments) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken) =>
+        await payments.PingAsync(cancellationToken) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+}
+```
+
+Then give it a URL with a file in `Routes/`. The class has no methods, only `[HealthChecks]` with the names of the checks to run:
+
+```csharp
+// Routes/Health/Payments.cs → /health/payments
+using Ztrata.Health;
+
+[HealthChecks("payments")]
+public static class PaymentsHealth;
+```
+
+```csharp
+// Routes/Health/Index.cs → /health
+[HealthChecks(Except = ["queue"])]
+public static class Health;
+```
+
+Without any names, it runs every check. Checks from other packages work too, such as those added with `builder.Services.AddHealthChecks()`. If there is no check with a name, the app doesn't start, as a typo would otherwise look like good health.
+
+The response is `Healthy` or `Degraded` with status 200, or `Unhealthy` with status 503. It doesn't say which check failed, but the log does. Other attributes work as on any route, such as `[Authorize]`.
 
 ## Database Models
 

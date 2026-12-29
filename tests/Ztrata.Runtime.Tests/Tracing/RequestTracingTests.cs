@@ -40,6 +40,7 @@ public sealed class RequestTracingTests : IAsyncLifetime
     [Theory]
     [InlineData("/binding/7", "Routes/Binding/[Id].cs")]
     [InlineData("/validation/signup", "Routes/Validation/Signup.cs")]
+    [InlineData("/health", "Routes/Health/Index.cs")]
     public async Task Request_Has_The_File_That_Handled_It(string url, string file)
     {
         var request = await SendAsync(HttpMethod.Get, url);

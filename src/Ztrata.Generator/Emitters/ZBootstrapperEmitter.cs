@@ -10,12 +10,15 @@ internal static class ZBootstrapperEmitter
 
     /// <param name="seeders">Null if the app doesn't use the package for them.</param>
     /// <param name="canMigrate">Whether the app uses the package for migrations.</param>
+    /// <param name="hasHealthRoutes">Whether any of the routes respond with the app's health.</param>
     public static string Emit(
         IEnumerable<ServiceModel> services,
         IEnumerable<JobModel> jobs,
+        IEnumerable<HealthCheckModel> healthChecks,
         IEnumerable<SeederModel>? seeders,
         bool canMigrate,
-        bool hasRoutes)
+        bool hasRoutes,
+        bool hasHealthRoutes)
     {
         // Uses \n rather than AppendLine so the output is the same on every OS.
         var source = new StringBuilder();
@@ -25,7 +28,7 @@ internal static class ZBootstrapperEmitter
         source.Append("namespace Microsoft.AspNetCore.Builder\n{\n");
         source.Append("    internal static class ZBootstrapper\n    {\n");
 
-        source.Append("        /// <summary>Registers every job, and every service marked with a Ztrata lifetime attribute.</summary>\n");
+        source.Append("        /// <summary>Registers every job and health check, and every service marked with a Ztrata lifetime attribute.</summary>\n");
         source.Append("        /// <param name=\"configure\">Turns on more features, such as those of other Ztrata packages.</param>\n");
         source.Append("        public static WebApplicationBuilder AddZtrata(\n");
         source.Append("            this WebApplicationBuilder builder, global::System.Action<global::Ztrata.ZOptions> configure = null)\n        {\n");
@@ -51,6 +54,16 @@ internal static class ZBootstrapperEmitter
             }
 
             source.Append(");\n");
+        }
+
+        foreach (var check in healthChecks.OrderBy(static check => check.Type, StringComparer.Ordinal))
+        {
+            source.Append($"            global::Ztrata.Health.HealthRegistration.AddCheck<{check.Type}>(builder.Services, {check.Attribute});\n");
+        }
+
+        if (hasHealthRoutes)
+        {
+            source.Append("            global::Ztrata.Health.HealthRegistration.AddRoutes(builder.Services);\n");
         }
 
         if (seeders is not null)

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ztrata.Commands;
+using Ztrata.Health;
 using Ztrata.Routing;
 using Ztrata.Security;
 
@@ -73,6 +74,8 @@ public static class Setup
         {
             options.Apply(app);
         }
+
+        HealthUrl.MapAll(app);
     }
 
     public static void MapRoutes(WebApplication app, Action<IEndpointRouteBuilder> map) => RouteDataSource.Add(app, map);

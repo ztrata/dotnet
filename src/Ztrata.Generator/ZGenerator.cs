@@ -14,16 +14,18 @@ public sealed class ZGenerator : IIncrementalGenerator
         var jobResults = QueuePipeline.Create(context);
         var seederResults = SeederPipeline.Create(context);
         var routeResults = RoutePipeline.Create(context);
+        var healthResults = HealthCheckPipeline.Create(context);
 
-        var diagnostics = serviceResults.Combine(jobResults).Combine(seederResults).Combine(routeResults).Select(static (results, _) =>
+        var diagnostics = serviceResults.Combine(jobResults).Combine(seederResults).Combine(routeResults).Combine(healthResults).Select(static (results, _) =>
         {
-            var (((services, jobs), seeders), routes) = results;
+            var ((((services, jobs), seeders), routes), healthChecks) = results;
             return new EquatableArray<DiagnosticModel>(
             [
                 .. services.Select(static result => result.Diagnostic).OfType<DiagnosticModel>(),
                 .. jobs.SelectMany(static result => result.Diagnostics),
                 .. seeders.SelectMany(static result => result.Diagnostics),
                 .. routes.Diagnostics,
+                .. healthChecks.Select(static result => result.Diagnostic).OfType<DiagnosticModel>(),
             ]);
         });
         context.RegisterSourceOutput(diagnostics, static (output, diagnostics) =>
@@ -41,6 +43,8 @@ public sealed class ZGenerator : IIncrementalGenerator
             [.. results.Select(static result => result.Job).OfType<JobModel>()]));
         var seeders = seederResults.Select(static (results, _) => new EquatableArray<SeederModel>(
             [.. results.Select(static result => result.Seeder).OfType<SeederModel>()]));
+        var healthChecks = healthResults.Select(static (results, _) => new EquatableArray<HealthCheckModel>(
+            [.. results.Select(static result => result.Check).OfType<HealthCheckModel>()]));
         var routes = routeResults.Select(static (results, _) => new EquatableArray<RouteModel>(
             [.. results.Routes.Select(static located => located.Route)]));
 
@@ -52,12 +56,19 @@ public sealed class ZGenerator : IIncrementalGenerator
         var canMigrate = context.CompilationProvider.Select(static (compilation, _) =>
             compilation.GetTypeByMetadataName("Ztrata.Data.Migrations.MigrationRegistration") is not null);
 
-        context.RegisterSourceOutput(services.Combine(jobs).Combine(seeders.Combine(canSeed).Combine(canMigrate)).Combine(routes).Combine(canBootstrap), static (output, input) =>
+        context.RegisterSourceOutput(services.Combine(jobs.Combine(healthChecks)).Combine(seeders.Combine(canSeed).Combine(canMigrate)).Combine(routes).Combine(canBootstrap), static (output, input) =>
         {
-            var ((((services, jobs), ((seeders, canSeed), canMigrate)), routes), canBootstrap) = input;
+            var ((((services, (jobs, healthChecks)), ((seeders, canSeed), canMigrate)), routes), canBootstrap) = input;
             if (canBootstrap)
             {
-                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(services, jobs, canSeed ? seeders : null, canMigrate, routes.Any()));
+                output.AddSource(ZBootstrapperEmitter.FileName, ZBootstrapperEmitter.Emit(
+                    services,
+                    jobs,
+                    healthChecks,
+                    canSeed ? seeders : null,
+                    canMigrate,
+                    routes.Any(),
+                    routes.Any(static route => route.Handler.HealthRoute is not null)));
             }
         });
 

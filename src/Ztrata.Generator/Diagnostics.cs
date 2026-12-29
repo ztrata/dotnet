@@ -23,7 +23,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor NoRouteClass = new(
         "ZTR101",
         "Route file has no route class",
-        "'{0}' needs a static class with a public static Get, Post, Put, Patch or Delete method; move other code out of the Routes folder",
+        "'{0}' needs a static class with a public static Get, Post, Put, Patch or Delete method, or with [HealthChecks]; move other code out of the Routes folder",
         "Ztrata.Routing",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -73,6 +73,22 @@ internal static class Diagnostics
         "Route is already handled",
         "{0} {1} is already handled by '{2}'",
         "Ztrata.Routing",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidHealthRoute = new(
+        "ZTR108",
+        "[HealthChecks] is not valid",
+        "'{0}' cannot be a health route because {1}",
+        "Ztrata.Routing",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidHealthCheck = new(
+        "ZTR401",
+        "Health check cannot be registered",
+        "'{0}' cannot be registered as a health check because {1}",
+        "Ztrata.Health",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 

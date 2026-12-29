@@ -23,6 +23,64 @@ internal static class HandlerInspector
             GetProblem(method, result, compilation));
     }
 
+    public static AttributeData? FindHealthRoute(INamedTypeSymbol type) => type.GetAttributes().FirstOrDefault(static attribute =>
+        attribute.AttributeClass?.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Health.HealthChecksAttribute");
+
+    /// <summary>Works out what a class with <c>[HealthChecks]</c> responds with.</summary>
+    public static HandlerModel InspectHealthRoute(INamedTypeSymbol type, AttributeData healthRoute, bool hasMethods, Compilation compilation)
+    {
+        var metadata = GetMetadata(type).Where(attribute => !ReferenceEquals(attribute, healthRoute)).ToArray();
+        return new(
+            "GET",
+            type.ToFullName(),
+            IsAwaitable: true,
+            HasResult: false,
+            default,
+            new([.. metadata.Where(attribute => attribute.IsUsable(compilation)).Select(static attribute => attribute.ToExpression())]),
+            GetHealthRouteProblem(type, healthRoute, hasMethods, compilation) ?? GetHiddenAttribute(metadata, compilation),
+            healthRoute.ToExpression());
+    }
+
+    private static string? GetHealthRouteProblem(INamedTypeSymbol type, AttributeData healthRoute, bool hasMethods, Compilation compilation)
+    {
+        if (!type.IsUsable(compilation))
+        {
+            return "it is not accessible to generated code; make it internal or public";
+        }
+
+        if (type.IsGenericType)
+        {
+            return "it is generic";
+        }
+
+        if (hasMethods)
+        {
+            return "it also has methods that handle requests; move those to another file";
+        }
+
+        var checks = healthRoute.ConstructorArguments.FirstOrDefault();
+        var except = healthRoute.NamedArguments.FirstOrDefault(static argument => argument.Key == "Except").Value;
+        if (IsNull(checks) || IsNull(except))
+        {
+            return "its list of health checks is null";
+        }
+
+        var names = GetValues(checks);
+        var excluded = GetValues(except);
+        if (names.Length > 0 && excluded.Length > 0)
+        {
+            return "it has both health checks to run and to leave out; keep only one";
+        }
+
+        return names.Concat(excluded).Any(static name => string.IsNullOrWhiteSpace(name.Value as string))
+            ? "the name of a health check is empty"
+            : null;
+
+        // A list that was left out has no kind.
+        static bool IsNull(TypedConstant list) => list is { Kind: TypedConstantKind.Array, IsNull: true };
+        static TypedConstant[] GetValues(TypedConstant list) => list.Kind == TypedConstantKind.Array ? [.. list.Values] : [];
+    }
+
     private static string? GetProblem(IMethodSymbol method, ITypeSymbol? result, Compilation compilation)
     {
         if (!method.ContainingType.IsUsable(compilation))
@@ -40,11 +98,14 @@ internal static class HandlerInspector
             return "it returns a reference";
         }
 
-        // Dropping an attribute could silently remove a rule such as [Authorize].
-        return GetMetadata(method).FirstOrDefault(attribute => !attribute.IsUsable(compilation)) is { } hidden
+        return GetHiddenAttribute(GetMetadata(method), compilation);
+    }
+
+    /// <summary>Dropping an attribute could silently remove a rule such as [Authorize].</summary>
+    private static string? GetHiddenAttribute(IEnumerable<AttributeData> metadata, Compilation compilation) =>
+        metadata.FirstOrDefault(attribute => !attribute.IsUsable(compilation)) is { } hidden
             ? $"its [{hidden.AttributeClass!.Name}] attribute is not accessible to generated code"
             : null;
-    }
 
     /// <summary>Unwraps tasks. The result is null when there is nothing to write to the response.</summary>
     private static (bool IsAwaitable, ITypeSymbol? Result) GetResult(ITypeSymbol type)
@@ -230,6 +291,9 @@ internal static class HandlerInspector
 
     /// <summary>Attributes on the class come first, so those on the method take precedence.</summary>
     private static IEnumerable<AttributeData> GetMetadata(IMethodSymbol method) =>
-        method.ContainingType.GetAttributes().Concat(method.GetAttributes()).Where(static attribute =>
+        GetMetadata(method.ContainingType).Concat(GetMetadata((ISymbol)method));
+
+    private static IEnumerable<AttributeData> GetMetadata(ISymbol symbol) =>
+        symbol.GetAttributes().Where(static attribute =>
             attribute.AttributeClass is { TypeKind: not TypeKind.Error } type && !type.IsSystemType());
 }
