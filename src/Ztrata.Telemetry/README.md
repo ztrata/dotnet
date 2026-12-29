@@ -14,4 +14,6 @@ builder.AddZtrata(options => options.UseTracing(tracing => tracing.AddOtlpExport
 
 This sends traces to `localhost:4317`, or to the address in the `OTEL_EXPORTER_OTLP_ENDPOINT` environment variable.
 
-See the [full documentation](https://github.com/ztrata/dotnet#tracing).
+`options.UseMetrics(metrics => metrics.AddOtlpExporter())` does the same for metrics, which show how long requests take and whether the queue keeps up.
+
+See the full documentation of [tracing](https://github.com/ztrata/dotnet#tracing) and [the queue's metrics](https://github.com/ztrata/dotnet#monitoring-the-queue).

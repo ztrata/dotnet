@@ -28,10 +28,12 @@ public static class JobRegistration
 
         services.AddOptions();
         services.AddLogging();
+        services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IQueueDriver, InMemoryDriver>();
         services.TryAddSingleton<JobCatalog>();
         services.TryAddSingleton<JobTracker>();
+        services.TryAddSingleton<QueueMonitor>();
         services.TryAddSingleton<JobQueue>();
         services.TryAddSingleton<IQueue>(static provider => provider.GetRequiredService<JobQueue>());
         services.TryAddSingleton<ITrackedQueue>(static provider => provider.GetRequiredService<JobQueue>());

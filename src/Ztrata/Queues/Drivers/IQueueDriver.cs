@@ -39,4 +39,10 @@ public interface IQueueDriver
 
     /// <summary>Whether a job is waiting, running or due for a retry. False once it has succeeded or failed for good.</summary>
     Task<bool> IsPendingAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Finds out how many jobs are waiting and for how long, for metrics and the health check. This can be called often,
+    /// so it has to stay fast when the queue is large. Drivers that don't implement it report nothing.
+    /// </summary>
+    Task<QueueBacklog> GetBacklogAsync(CancellationToken cancellationToken) => Task.FromResult(new QueueBacklog());
 }

@@ -17,6 +17,12 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     /// <summary>Runs before and after a job that succeeded is removed.</summary>
     public Func<JobClaim, bool, Task>? Completing { get; set; }
 
+    /// <summary>Whether it can tell how many jobs are waiting.</summary>
+    public bool ReportsBacklog { get; set; } = true;
+
+    /// <summary>Runs before waiting jobs are counted.</summary>
+    public Func<Task>? ReadingBacklog { get; set; }
+
     public async Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
     {
         if (Storing is { } storing)
@@ -24,7 +30,7 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
             await storing();
         }
 
-        var row = new JobStore.Row { Id = job.Id, Name = job.Name, Data = job.Data, Details = new(job.Details) };
+        var row = new JobStore.Row { Id = job.Id, Name = job.Name, Data = job.Data, Details = new(job.Details), AvailableAt = store.Now };
         lock (store.Lock)
         {
             store.Rows.Add(row);
@@ -46,9 +52,10 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
             {
                 if (store.Rows.Find(row => row.AvailableAt <= store.Now) is { } row)
                 {
+                    var waited = store.Now - row.AvailableAt;
                     row.Token = Guid.NewGuid().ToString();
                     row.AvailableAt = store.Now + reservation;
-                    return new(new(row.Id, row.Name, row.Data, new Dictionary<string, string>(row.Details), row.Attempt), row.Token);
+                    return new(new(row.Id, row.Name, row.Data, new Dictionary<string, string>(row.Details), row.Attempt), row.Token) { Waited = waited };
                 }
             }
 
@@ -80,10 +87,10 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
         row.AvailableAt = store.Now + delay;
     });
 
-    public Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) => ChangeAsync(claim, static row =>
+    public Task<bool> ReleaseAsync(JobClaim claim, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
     {
         row.Token = null;
-        row.AvailableAt = default;
+        row.AvailableAt = store.Now;
     });
 
     public Task<bool> FailAsync(JobClaim claim, Exception exception, CancellationToken cancellationToken) => ChangeAsync(claim, row =>
@@ -97,6 +104,22 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
         lock (store.Lock)
         {
             return Task.FromResult(store.Rows.Exists(row => row.Id == id));
+        }
+    }
+
+    public async Task<QueueBacklog> GetBacklogAsync(CancellationToken cancellationToken)
+    {
+        if (!ReportsBacklog)
+        {
+            return new();
+        }
+
+        await (ReadingBacklog?.Invoke() ?? Task.CompletedTask);
+        lock (store.Lock)
+        {
+            var now = store.Now;
+            var due = store.Rows.Where(row => row.AvailableAt <= now).Select(static row => row.AvailableAt).ToArray();
+            return new() { Waiting = due.Length, OldestWait = due.Length > 0 ? now - due.Min() : TimeSpan.Zero };
         }
     }
 

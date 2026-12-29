@@ -51,7 +51,7 @@ public class UserRepository : IUserRepository
 
 - **Validation:** .NET's validation attributes on a request body are checked before your handler runs.
 - **CSRF protection:** requests from other sites are refused if the app signs users in with cookies.
-- **Background jobs:** implement `IShouldQueue`, then call `DispatchAsync`. Add `[Retry]` to run failed jobs again.
+- **Background jobs:** implement `IShouldQueue`, then call `DispatchAsync`. Add `[Retry]` to run failed jobs again. Metrics and a health check show whether the queue keeps up.
 - **Tracing:** any OpenTelemetry tool can show your routes, jobs and refused requests. Add `Ztrata.Telemetry` to turn it on.
 
 ## Related packages

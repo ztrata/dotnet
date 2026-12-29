@@ -10,11 +10,22 @@ using Ztrata.Security;
 namespace Ztrata;
 
 /// <summary>Turns on features of Ztrata. Packages add their own with extension methods, such as <c>UseInertia()</c>.</summary>
-public sealed class ZOptions
+public class ZOptions
 {
-    private readonly List<Action<IApplicationBuilder>> _middleware = [];
+    private readonly List<Action<IApplicationBuilder>> _middleware;
 
-    internal ZOptions(IServiceCollection services) => Services = services;
+    internal ZOptions(IServiceCollection services)
+    {
+        Services = services;
+        _middleware = [];
+    }
+
+    /// <summary>For a feature that has more to set up. Whatever is added to either one counts for both.</summary>
+    private protected ZOptions(ZOptions options)
+    {
+        Services = options.Services;
+        _middleware = options._middleware;
+    }
 
     /// <summary>Where a feature registers its services.</summary>
     public IServiceCollection Services { get; }

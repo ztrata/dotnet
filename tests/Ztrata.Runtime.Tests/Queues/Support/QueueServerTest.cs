@@ -52,7 +52,11 @@ public abstract class QueueServerTest : IAsyncLifetime
         return await finished.Task.WaitAsync(Token);
     }
 
-    protected async Task<Server> StartAsync(bool stored = true, Action<QueueOptions>? configure = null, Action<StoredDriver>? configureDriver = null)
+    protected async Task<Server> StartAsync(
+        bool stored = true,
+        Action<QueueOptions>? configure = null,
+        Action<StoredDriver>? configureDriver = null,
+        Action<ZOptions>? configureOptions = null)
     {
         var logs = new QueueLogs();
         var builder = WebApplication.CreateBuilder();
@@ -67,7 +71,11 @@ public abstract class QueueServerTest : IAsyncLifetime
             builder.Services.AddSingleton<IQueueDriver>(driver);
         }
 
-        builder.AddZtrata(options => options.UseQueue(configure ?? (static _ => { })));
+        builder.AddZtrata(options =>
+        {
+            options.UseQueue(configure ?? (static _ => { }));
+            configureOptions?.Invoke(options);
+        });
         var server = new Server(builder.Build(), logs.Messages);
         _servers.Add(server);
         await server.App.StartAsync(Token);
