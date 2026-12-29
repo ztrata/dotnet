@@ -129,7 +129,8 @@ internal static class HandlerInspector
         var parser = GetParser(parsedType);
         var (source, bindingName, problem) = GetSource(parameter, parser, acceptsBody);
 
-        var key = GetModelKey(parameter);
+        // Who is signed in decides which user this is, and not a key in the path.
+        var key = source == ParameterSource.CurrentUser ? null : GetModelKey(parameter);
         if (key is not null && source == ParameterSource.Route)
         {
             // Its key is what gets parsed.
@@ -162,7 +163,7 @@ internal static class HandlerInspector
             source,
             parser,
             GetConstraint(parsedType),
-            parameter.IsOptional(),
+            source == ParameterSource.CurrentUser ? AcceptsNull(parameter) : parameter.IsOptional(),
             type.ToExpression(parameter.HasExplicitDefaultValue ? parameter.ExplicitDefaultValue : null),
             problem,
             key,
@@ -182,8 +183,7 @@ internal static class HandlerInspector
                     return null;
                 }
 
-                // Without nullable annotations there is no telling, and a 404 is safer than an unexpected null.
-                var isOptional = parameter.HasExplicitDefaultValue || parameter.Type.NullableAnnotation == NullableAnnotation.Annotated;
+                var isOptional = AcceptsNull(parameter);
                 var key = type.TypeArguments[1];
                 var isUnscoped = parameter.GetAttributes().Any(static attribute =>
                     attribute.AttributeClass?.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Data.UnscopedAttribute");
@@ -192,6 +192,24 @@ internal static class HandlerInspector
         }
 
         return null;
+    }
+
+    /// <summary>Without nullable annotations there is no telling, and an error response is safer than an unexpected null.</summary>
+    private static bool AcceptsNull(IParameterSymbol parameter) =>
+        parameter.HasExplicitDefaultValue || parameter.Type.NullableAnnotation == NullableAnnotation.Annotated;
+
+    /// <summary>Whether the type is <c>TSelf</c> of <c>Ztrata.Authentication.AuthUser&lt;TSelf, TKey&gt;</c>.</summary>
+    private static bool IsAuthUser(ITypeSymbol type)
+    {
+        for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
+        {
+            if (parent.TypeArguments.Length == 2 && parent.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Authentication.AuthUser")
+            {
+                return SymbolEqualityComparer.Default.Equals(parent.TypeArguments[0], type);
+            }
+        }
+
+        return false;
     }
 
     private static (ParameterSource Source, string? BindingName, string? Problem) GetSource(
@@ -212,6 +230,8 @@ internal static class HandlerInspector
                     return (ParameterSource.Body, "", null);
                 case "Microsoft.AspNetCore.Mvc.FromServicesAttribute":
                     return (ParameterSource.Service, "", null);
+                case "Ztrata.Authentication.CurrentUserAttribute":
+                    return (ParameterSource.CurrentUser, "", IsAuthUser(parameter.Type) ? null : "[CurrentUser] needs a model that inherits from AuthUser");
                 case "Microsoft.AspNetCore.Mvc.FromHeaderAttribute"
                     or "Microsoft.AspNetCore.Mvc.FromFormAttribute"
                     or "Microsoft.AspNetCore.Http.AsParametersAttribute"

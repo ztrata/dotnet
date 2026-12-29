@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Ztrata.Abstractions/Ztrata.Abstractions.csproj" />
+    <Project Path="src/Ztrata.Authentication/Ztrata.Authentication.csproj" />
     <Project Path="src/Ztrata.Cli/Ztrata.Cli.csproj" />
     <Project Path="src/Ztrata.Data.Migrations/Ztrata.Data.Migrations.csproj" />
     <Project Path="src/Ztrata.Data.Seeding/Ztrata.Data.Seeding.csproj" />
@@ -18,6 +19,7 @@
     <Project Path="src/Ztrata/Ztrata.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Ztrata.Authentication.Tests/Ztrata.Authentication.Tests.csproj" />
     <Project Path="tests/Ztrata.Cli.Tests/Ztrata.Cli.Tests.csproj" />
     <Project Path="tests/Ztrata.Data.Tests/Ztrata.Data.Tests.csproj" />
     <Project Path="tests/Ztrata.Generator.Tests/Ztrata.Generator.Tests.csproj" />
