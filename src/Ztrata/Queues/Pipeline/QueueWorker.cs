@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -148,14 +149,13 @@ internal sealed partial class QueueWorker(
         using (var activity = JobTracing.StartRun(claim.Job))
         {
             result = await AttemptAsync(claim, cancellationToken);
-            JobTracing.SetResult(activity, result.Name, result.Exception);
             if (result.Outcome is null)
             {
                 // From here on, another server can finish the job.
                 tracker.SetStopped(claim);
             }
 
-            settled = await SettleAsync(claim, result);
+            settled = await SettleAsync(claim, result, activity);
         }
 
         if (result.Outcome is { } outcome)
@@ -190,7 +190,7 @@ internal sealed partial class QueueWorker(
     }
 
     /// <summary>Tells the driver what happened to a job. Returns false if that may not have been saved.</summary>
-    private async Task<bool> SettleAsync(JobClaim claim, JobResult result)
+    private async Task<bool> SettleAsync(JobClaim claim, JobResult result, Activity? activity)
     {
         try
         {
@@ -207,13 +207,16 @@ internal sealed partial class QueueWorker(
             if (!held)
             {
                 LogClaimLost(claim.Job.Name);
+                result = JobResult.Lost;
             }
 
+            JobTracing.SetResult(activity, result.Name, result.Exception);
             return held;
         }
         catch (Exception exception)
         {
             LogSettleFailed(exception, claim.Job.Name);
+            JobTracing.SetResult(activity, "unsaved", exception);
             return false;
         }
     }

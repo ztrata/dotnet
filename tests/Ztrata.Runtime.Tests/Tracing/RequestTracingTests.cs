@@ -57,9 +57,15 @@ public sealed class RequestTracingTests : IAsyncLifetime
     // The keys of a dictionary come from the request too.
     [InlineData("""{ "name": "Ada", "named": { "secret": { "count": 9 } } }""", "named[]")]
     [InlineData("""{ "name": "Ada", "named": { "secret].x": { "count": 9 } } }""", "named[]")]
+    [InlineData("""{ "name": "Ada", "named": { "1].secret": { "count": 9 } } }""", "named[]")]
+    [InlineData("""{ "name": "Ada", "named": { "42": { "count": 9 } } }""", "named[]")]
+
+    // So can the names that the app gives to fields.
+    [InlineData("""{ "name": "keyed", "named": { "1].secret": { "count": 1 } } }""", "named[]")]
 
     // Values of the wrong type are found while the JSON is read.
     [InlineData("""{ "name": "Ada", "age": "secret" }""", "age")]
+    [InlineData("""{ "name": "Ada", "Age": "secret" }""", "age")]
     [InlineData("""{ "name": "Ada", "named": { "secret": { "count": "x" } } }""", "named")]
     public async Task Refused_Request_Has_The_Fields_That_Failed(string json, string fields)
     {

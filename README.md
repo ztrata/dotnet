@@ -660,7 +660,7 @@ If the app already has an exporter, as with Aspire's `ServiceDefaults`, call `op
 | `messaging.message.id` | Jobs | The job's ID, which stays the same when it is retried. |
 | `ztrata.job.name` | Jobs | The full name of its class, or its `[JobName]`. |
 | `ztrata.job.attempt` | `run` | Starts at 1. |
-| `ztrata.job.result` | `run` | `succeeded`, `retrying`, `failed`, `interrupted` if the app shut down, or `lost` if its reservation ran out. |
+| `ztrata.job.result` | `run` | `succeeded`, `retrying`, `failed`, `interrupted` if the app shut down, `lost` if its reservation ran out, or `unsaved` if the queue could not save the result. A job that is `lost` or `unsaved` may run again. |
 | `ztrata.inertia.component` | `render` | The component's name. |
 | `ztrata.inertia.partial` | `render` | Whether it was a partial reload. |
 | `ztrata.inertia.props.size` | `render` | The size of the props as JSON, in bytes. |

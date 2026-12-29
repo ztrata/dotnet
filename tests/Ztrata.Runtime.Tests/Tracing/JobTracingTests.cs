@@ -101,6 +101,44 @@ public sealed class JobTracingTests : QueueServerTest
     }
 
     [Fact]
+    public async Task Job_That_Loses_Its_Reservation_As_It_Finishes_Is_Lost()
+    {
+        var server = await StartAsync(configureDriver: driver => driver.Completing = (_, removed) =>
+        {
+            if (!removed)
+            {
+                lock (Store.Lock)
+                {
+                    Store.Rows[0].Token = "another server";
+                    Store.Rows[0].AvailableAt = DateTime.MaxValue;
+                }
+            }
+
+            return Task.CompletedTask;
+        });
+        using var request = TraceRecorder.Start();
+        await new WriteEntry("a").DispatchAsync(server.Queue, Token);
+
+        var run = Assert.Single(await _traces.RunsOfAsync(Assert.Single(_traces.InTrace(request.TraceId, "dispatch")), 1, Token));
+        Assert.Equal("lost", run.GetTagItem("ztrata.job.result"));
+        Assert.Equal(ActivityStatusCode.Unset, run.Status);
+    }
+
+    [Fact]
+    public async Task Job_Whose_Result_Could_Not_Be_Saved_Is_An_Error()
+    {
+        var server = await StartAsync(configureDriver: static driver => driver.CompleteErrors = 1);
+        using var request = TraceRecorder.Start();
+        await new WriteEntry("a").DispatchAsync(server.Queue, Token);
+
+        var run = Assert.Single(await _traces.RunsOfAsync(Assert.Single(_traces.InTrace(request.TraceId, "dispatch")), 1, Token));
+        Assert.Equal("unsaved", run.GetTagItem("ztrata.job.result"));
+        Assert.Equal(ActivityStatusCode.Error, run.Status);
+        Assert.Equal("System.IO.IOException", run.GetTagItem("error.type"));
+        Assert.DoesNotContain("The store is down", TraceRecorder.Dump(run));
+    }
+
+    [Fact]
     public async Task Job_That_Could_Not_Be_Stored_Is_An_Error()
     {
         var server = await StartAsync(configureDriver: static driver => driver.Storing = static () => throw new IOException("private"));

@@ -106,7 +106,7 @@ internal static class ValidatorEmitter
         line(3, "{");
         line(4, $"if ({item} is {{ }} current)");
         line(4, "{");
-        line(5, $"await ValidateAsync(current, run, path + \"[\" + {(validator.IsDictionary ? "item.Key" : "index")} + \"]\");");
+        line(5, $"await ValidateAsync(current, run, {(validator.IsDictionary ? "run.JoinKey(path, item.Key)" : "path + \"[\" + index + \"]\"")});");
         line(4, "}");
         line(4, "index++;");
         line(3, "}");

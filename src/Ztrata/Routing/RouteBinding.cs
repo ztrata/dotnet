@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -109,9 +110,11 @@ public static class RouteBinding
         catch (JsonException exception)
         {
             // The rest of the path can have a dictionary's keys in it, which are data from the request.
-            if (type.Properties.FirstOrDefault(property => IsWithin(exception.Path, property.Name)) is { } invalid)
+            // It has the name as the request wrote it, which can differ in case from the name of the property.
+            var comparison = type.Options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (type.Properties.FirstOrDefault(property => IsWithin(exception.Path, property.Name, comparison)) is { } invalid)
             {
-                RequestTracing.SetInvalid(context, [invalid.Name]);
+                RequestTracing.SetInvalid(context, [invalid.Name], FrozenSet<string>.Empty);
             }
 
             // A value of the wrong type, such as text in a number field, is an error about that field.
@@ -162,9 +165,9 @@ public static class RouteBinding
     }
 
     /// <summary>Whether a path such as <c>$.items[0].count</c> starts with a property.</summary>
-    private static bool IsWithin(string? path, string property) =>
+    private static bool IsWithin(string? path, string property, StringComparison comparison) =>
         path is not null
-        && path.StartsWith($"$.{property}", StringComparison.Ordinal)
+        && path.StartsWith($"$.{property}", comparison)
         && (path.Length == property.Length + 2 || path[property.Length + 2] is '.' or '[');
 
     private static bool TryParse<T>(string raw, [MaybeNullWhen(false)] out T value)

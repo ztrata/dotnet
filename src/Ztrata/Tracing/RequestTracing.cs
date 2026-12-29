@@ -12,11 +12,12 @@ internal static class RequestTracing
 
     /// <summary>Shows that the request was refused because of these fields.</summary>
     /// <param name="paths">Where the fields are in the JSON.</param>
-    public static void SetInvalid(HttpContext context, IEnumerable<string> paths)
+    /// <param name="keyed">The paths whose items may have keys from the request instead of positions.</param>
+    public static void SetInvalid(HttpContext context, IEnumerable<string> paths, IReadOnlySet<string> keyed)
     {
         if (Find(context) is { } activity)
         {
-            activity.SetTag("ztrata.validation.failed_fields", paths.Select(GetField).Distinct().ToArray());
+            activity.SetTag("ztrata.validation.failed_fields", paths.Select(path => GetField(path, keyed)).Distinct().ToArray());
         }
     }
 
@@ -26,14 +27,20 @@ internal static class RequestTracing
     /// <summary>
     /// Leaves out the positions of items, so <c>items[2].count</c> becomes <c>items[].count</c>.
     /// The keys of a dictionary are data from the request, so the path ends at the first one.
+    /// A key can look like a position, or have a bracket in it, so the text alone doesn't show where one is.
     /// </summary>
-    private static string GetField(string path)
+    private static string GetField(string path, IReadOnlySet<string> keyed)
     {
         var field = new StringBuilder(path.Length);
         var rest = path.AsSpan();
         while (rest.IndexOf('[') is >= 0 and var start)
         {
             field.Append(rest[..start]).Append("[]");
+            if (keyed.Contains(path[..(path.Length - rest.Length + start)]))
+            {
+                return field.ToString();
+            }
+
             rest = rest[(start + 1)..];
 
             var end = rest.IndexOf(']');
