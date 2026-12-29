@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ztrata.Commands;
 using Ztrata.Routing;
+using Ztrata.Security;
 
 namespace Ztrata;
 
@@ -56,6 +57,7 @@ public static class Setup
     public static void Use(WebApplication app)
     {
         AppCommandRunner.ThrowIfReplaced(app.Services);
+        CsrfMiddleware.AddTo(app);
         foreach (var options in app.Services.GetServices<ZOptions>())
         {
             options.Apply(app);

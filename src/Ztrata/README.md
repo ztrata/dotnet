@@ -50,6 +50,7 @@ public class UserRepository : IUserRepository
 ## Also included
 
 - **Validation:** .NET's validation attributes on a request body are checked before your handler runs.
+- **CSRF protection:** requests from other sites are refused if the app signs users in with cookies.
 - **Background jobs:** implement `IShouldQueue`, then call `DispatchAsync`. Add `[Retry]` to run failed jobs again.
 
 ## Related packages

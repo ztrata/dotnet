@@ -108,6 +108,40 @@ public record CreateUser([Required, EmailAddress] string Email) : IShouldValidat
 
 It is called once all the attributes have passed. `IValidatableObject` works as well, for rules that don't need to wait for anything.
 
+### Requests from Other Sites
+
+When an app signs users in with a cookie, another site could make their browser send requests as them. Ztrata refuses these requests with a 403 as soon as the app uses ASP.NET Core's cookie authentication. There is nothing to add to forms or pages, including Inertia's.
+
+`UseZtrata()` checks every `POST`, `PUT`, `PATCH` and `DELETE` request, for all of the app's endpoints. This includes login and registration forms, where nobody is signed in yet. It goes by the `Sec-Fetch-Site` header, or `Origin` if the browser doesn't send that. Other apps on the same domain, such as `blog.example.com` for `app.example.com`, count as other sites.
+
+These requests aren't refused:
+
+- Requests with a token in the `Authorization` header, such as a bearer token, and no cookies. With cookies, they are checked, as the app may sign the user in with those instead. Basic and Windows authentication are always checked, because browsers can send those by themselves.
+- Requests with neither `Sec-Fetch-Site` nor `Origin`, which come from clients that aren't browsers, such as `curl` or another server.
+- `GET` requests, so a `GET` route should never change anything.
+
+To accept requests from any site, such as for a webhook, add `[AllowCrossSite]`. Check who sent the request in another way, such as with a signature:
+
+```csharp
+using Ztrata.Security;
+
+public static class PaymentWebhook
+{
+    [AllowCrossSite]
+    public static async Task<IResult> Post(HttpRequest request) { /* ... */ }
+}
+```
+
+To let one other site send requests as the user, such as a frontend on its own domain, trust its origin. It usually needs a CORS policy as well:
+
+```csharp
+builder.AddZtrata(options => options.UseCsrfProtection(csrf => csrf.Trust("https://app.example.com")));
+```
+
+`UseCsrfProtection()` also turns the check on for apps that read cookies in their own way, without ASP.NET Core's cookie authentication.
+
+If the app is behind a proxy that handles HTTPS, set up [forwarded headers](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer). Otherwise, the app's address doesn't match `Origin`, and older browsers are refused. If you call `UseAuthentication()` yourself, do so before `UseZtrata()`, so that sign-in providers that send users back with a `POST` still work.
+
 ### Background Jobs
 
 Move slow work out of a request by putting it in a job. Its properties hold the data, and `HandleAsync` takes the services it needs:
