@@ -11,6 +11,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
 - **Automatic Validation:** Put standard .NET validation attributes on a request body, and your handler only runs if it is valid.
 - **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
+- **Mail (`Ztrata.Mail`):** Write each email as a class and send it over SMTP. In development, emails are saved as files that you can open in a browser.
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (React, Vue, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
@@ -716,6 +717,92 @@ Inertia.Render("users/index", new
 ```
 
 To leave the app from a route, such as for a payment page, return `Inertia.Location("https://...")`.
+
+## Mail
+
+Add the `Ztrata.Mail` package to send emails, and turn it on in `Program.cs`:
+
+```csharp
+builder.AddZtrata(options => options.UseMail());
+```
+
+Each email is a class. Its constructor takes the data, and `Build` writes the email:
+
+```csharp
+using Ztrata.Mail;
+
+public class WelcomeMail(User user) : Mailable
+{
+    protected override void Build(MailBuilder mail) => mail
+        .To(user.Email, user.Name)
+        .Subject($"Welcome, {user.Name}")
+        .Text($"Hello {user.Name}!");
+}
+```
+
+Send it from anywhere you can inject `IMailer`:
+
+```csharp
+await mailer.SendAsync(new WelcomeMail(user));
+```
+
+This waits for the mail server, so send emails from a [job](#background-jobs) if a request shouldn't have to.
+
+There is also `Html`, `Cc`, `Bcc`, `ReplyTo`, and `From` to replace the default sender. `Attach("invoice.pdf", bytes)` adds a file. Call `To` and the others again to add more addresses. Values that you put in `Html` aren't escaped, so use `HtmlEncoder` for anything a user typed.
+
+An email without a sender, recipient or content throws before it connects to the server. So does an address that isn't valid.
+
+### Mail Server
+
+Set the default sender and the server in the app's configuration, such as `appsettings.json`:
+
+```json
+{
+  "Mail": {
+    "From": { "Email": "hello@example.com", "Name": "My App" },
+    "Smtp": { "Host": "smtp.example.com", "Username": "my-app" }
+  }
+}
+```
+
+Keep the password out of your code, such as in the `Mail__Smtp__Password` environment variable. You can also change settings in code with `UseMail(mail => ...)`, which wins over the configuration.
+
+| Setting in `Mail:Smtp` | Default | |
+|---|---|---|
+| `Host` | | The name of the server. Outside development, the app doesn't start without it. |
+| `Port` | `587` | |
+| `Security` | `Auto` | `Tls` encrypts the connection from the start, and `StartTls` before anything private is sent. `Auto` uses `Tls` on port 465, and `StartTls` on any other. If the server doesn't support it, sending fails. `None` sends everything unencrypted, including the password. |
+| `Username`, `Password` | | Leave both out if the server doesn't need them. |
+| `Timeout` | `00:00:30` | How long sending an email may take in total. |
+
+If the server refuses an email, `SendAsync` throws a `MailRefusedException`. Its `IsPermanent` says whether trying again is pointless. Its message leaves out what the server said, because that often includes addresses. If you need it, it is in `Response`. If the server refuses the username and password, it throws an `AuthenticationException` from `System.Security.Authentication` with only the status.
+
+Ztrata doesn't log addresses, subjects or content.
+
+### Mail in Development
+
+In development, nothing is sent. Each email is saved as a page in `.ztrata/mail`, and the log has a link that opens it in a browser. Git ignores that folder, and you can delete it at any time.
+
+To try out a real server, or a local one such as [Mailpit](https://mailpit.axllent.org), turn on `SendInDevelopment` in `appsettings.Development.json`. Take care not to email real people:
+
+```json
+{
+  "Mail": {
+    "SendInDevelopment": true,
+    "Smtp": { "Host": "localhost", "Port": 1025, "Security": "None" }
+  }
+}
+```
+
+### Other Ways to Send
+
+To send emails in another way, such as through a provider's API, register an `IMailTransport`. It gets the finished email, and replaces SMTP:
+
+```csharp
+builder.Services.AddSingleton<IMailTransport, MyTransport>();
+```
+
+In development, it is only used if `SendInDevelopment` is on. This also applies to tests that run the app in the Development environment, which is the default of `WebApplicationFactory`.
 
 ## Tracing
 
