@@ -4,7 +4,7 @@ using Ztrata.Queues;
 
 namespace Ztrata.Mail;
 
-internal sealed class Mailer(IServiceProvider services, IOptions<MailOptions> options, MailDelivery delivery, IQueue queue) : IMailer
+internal sealed class Mailer(IServiceProvider services, IOptions<MailOptions> options, MailDelivery delivery) : IMailer
 {
     public async Task SendAsync(Mailable mail, CancellationToken cancellationToken = default)
     {
@@ -17,6 +17,9 @@ internal sealed class Mailer(IServiceProvider services, IOptions<MailOptions> op
     {
         ArgumentNullException.ThrowIfNull(mail);
         var message = await CreateMessageAsync(mail);
+
+        // Not in the constructor, as the queue needs its middleware, which may itself send emails.
+        var queue = services.GetRequiredService<IQueue>();
         await queue.EnqueueAsync(new SendQueuedMail(message), cancellationToken);
     }
 

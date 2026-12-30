@@ -36,7 +36,7 @@ This waits for the mail server. To send it in the background, with retries if th
 await mailer.QueueAsync(new WelcomeMail(user));
 ```
 
-A retry can send an email twice, and the queue holds the whole email, including private links. See [Queued Emails](https://github.com/ztrata/dotnet#queued-emails).
+A retry can send an email twice, and the queue holds the whole email, including private links. If servers share a queue, update all of them before you use `QueueAsync`, as older ones mark the email as failed. See [Queued Emails](https://github.com/ztrata/dotnet#queued-emails).
 
 For HTML, write a Razor component with a parameter of the email's type, and use `.View<WelcomeEmail>()` instead of `Text`. Its CSS is moved inline, and a plain-text version is made from it:
 

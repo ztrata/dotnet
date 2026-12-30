@@ -123,6 +123,25 @@ public sealed class QueuedMailTests
     }
 
     [Fact]
+    public async Task Queue_Middleware_Can_Send_Emails()
+    {
+        var queue = new StoredQueue();
+        var transport = new FlakyTransport();
+        await using var app = new MailApp(
+            "Production",
+            static mail => mail.From = new("shop@example.com"),
+            addServices: services => services
+                .AddSingleton<IMailTransport>(transport)
+                .AddSingleton<IQueueDriver>(queue)
+                .AddSingleton<IJobMiddleware, SendBeforeJob>());
+        await app.StartAsync();
+        await app.Mailer.QueueAsync(TestMail.Simple, Token);
+
+        Assert.Null(await queue.FinishedAsync);
+        Assert.Equal(2, transport.Attempts.Count);
+    }
+
+    [Fact]
     public async Task App_Does_Not_Start_With_Negative_Retries()
     {
         await using var app = new MailApp("Development", static mail => mail.Retries = -1);
@@ -135,6 +154,20 @@ public sealed class QueuedMailTests
         static mail => mail.From = new("shop@example.com"),
         settings,
         services => services.AddSingleton<IMailTransport>(transport).AddSingleton<IQueueDriver>(queue));
+
+    /// <summary>Sends an email of its own before each job.</summary>
+    private sealed class SendBeforeJob(IMailer mailer) : IJobMiddleware
+    {
+        public void OnDispatch(IShouldQueue job, IDictionary<string, string> details)
+        {
+        }
+
+        public async Task InvokeAsync(JobContext context, Func<Task> next)
+        {
+            await mailer.SendAsync(TestMail.Simple, context.CancellationToken);
+            await next();
+        }
+    }
 
     /// <summary>Throws each of the errors once, and then accepts emails.</summary>
     private sealed class FlakyTransport(params Exception[] errors) : IMailTransport

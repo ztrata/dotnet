@@ -208,7 +208,7 @@ With a driver that stores jobs:
 - A running job is reserved for one minute at a time, which is extended until it finishes. Change this with `queue.Reservation`.
 - Jobs are stored as JSON, so their data must be the same after it is written and read back. If it isn't, dispatching the job fails. Examples are a property with a private setter, or one declared as `object` or a base class that holds another type.
 - On shutdown, running jobs get to finish. Waiting jobs and retries stay in the queue.
-- A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called.
+- A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called. If servers share a queue, deploy a new job to all of them before any of them dispatches it.
 
 A driver can also report how many jobs are waiting, for [metrics and the health check](#monitoring-the-queue). To do so, implement `GetBacklogAsync`, and set `Waited` on the claims it returns.
 
@@ -915,6 +915,7 @@ If sending fails, it is tried again after 30 seconds, and the wait doubles each 
 
 Before you queue an email, keep in mind:
 
+- **Every server that shares the queue must be able to send it.** One that runs an older version, or doesn't call `UseMail()`, marks the email as failed, and it isn't sent. Deploy this version of `Ztrata.Mail` to all of them first, and start to use `QueueAsync` in a later deployment.
 - **A retry can send an email twice.** This happens if the connection drops after the server accepted the email, but before it could say so. Every attempt has the same `Message-ID`, which some mail servers and apps use to hide the second one.
 - **The queue holds the whole email**, including private links such as those that reset a password. With a [driver that stores jobs](#storing-jobs-elsewhere), protect that storage as you would the emails. Drivers also keep emails that failed.
 - **Large attachments may not fit in every queue.** They are stored as part of the email, and take up a third more space as JSON. Consider a link to the file instead.
