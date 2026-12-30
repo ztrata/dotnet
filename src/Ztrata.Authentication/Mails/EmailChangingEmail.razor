@@ -1,0 +1,12 @@
+@namespace Ztrata.Authentication
+@using Ztrata.Mail
+@layout MailLayout
+
+<h1>Your email is about to change</h1>
+<p>Someone asked to change the email of your account to <strong>@Mail.NewEmail</strong>. It changes once that address is confirmed.</p>
+<p>If it was you, there is nothing to do here. If it wasn't, reset your password now. That stops the change, and signs out everyone who uses your account.</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public required EmailChangingMail Mail { get; set; }
+}

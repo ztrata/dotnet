@@ -1,0 +1,16 @@
+@namespace Ztrata.Authentication
+@using Ztrata.Mail
+@layout MailLayout
+<style>
+    .button { display: inline-block; padding: 12px 24px; border-radius: 6px; background-color: #2563eb; color: #ffffff; text-decoration: none; }
+</style>
+
+<h1>Confirm your email</h1>
+<p>Confirm that this address is yours, to use it for your account:</p>
+<p><a class="button" href="@Mail.Link.Url">Confirm email</a></p>
+<p>This link works for @Mail.Link.Duration. If you didn't ask for it, ignore this email.</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public required ConfirmEmailMail Mail { get; set; }
+}

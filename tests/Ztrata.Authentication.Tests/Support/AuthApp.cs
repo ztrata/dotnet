@@ -71,6 +71,8 @@ internal sealed class AuthApp : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Lets jobs finish, as they use the database too.
+        await _app.StopAsync(CancellationToken.None);
         await _app.DisposeAsync();
         File.Delete(_file);
     }

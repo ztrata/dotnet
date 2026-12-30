@@ -16,4 +16,25 @@ public sealed class AuthOptions
     /// on its own.
     /// </summary>
     public int AttemptsPerMinute { get; set; } = 20;
+
+    /// <summary>The page to choose a new password on. Links in emails go there, with a <c>token</c> query parameter.</summary>
+    public PathString ResetPasswordPath { get; set; } = "/reset-password";
+
+    /// <summary>
+    /// The page to confirm an email on. Links in emails go there, with a <c>token</c> query parameter. Users who open a page with
+    /// <c>[RequireConfirmedEmail]</c> before they have confirmed theirs are sent there without one.
+    /// </summary>
+    public PathString ConfirmEmailPath { get; set; } = "/confirm-email";
+
+    /// <summary>How long a link to reset a password works, unless it is used before that.</summary>
+    public TimeSpan ResetLinksLastFor { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>How long a link to confirm an email works.</summary>
+    public TimeSpan ConfirmationLinksLastFor { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// How often an hour links can be asked for with one email. Asking also counts towards <see cref="AttemptsPerMinute"/> for the
+    /// IP address. Each server counts on its own.
+    /// </summary>
+    public int EmailsPerHour { get; set; } = 5;
 }

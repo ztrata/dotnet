@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -48,6 +49,11 @@ public static class AuthExtensions
             .Validate(static auth => auth.LoginPath.HasValue, "The LoginPath can't be empty.")
             .Validate(static auth => auth.RememberFor > TimeSpan.Zero, "RememberFor must be more than zero.")
             .Validate(static auth => auth.AttemptsPerMinute > 0, "AttemptsPerMinute must be more than zero.")
+            .Validate(static auth => auth.ResetPasswordPath.HasValue, "The ResetPasswordPath can't be empty.")
+            .Validate(static auth => auth.ConfirmEmailPath.HasValue, "The ConfirmEmailPath can't be empty.")
+            .Validate(static auth => auth.ResetLinksLastFor > TimeSpan.Zero, "ResetLinksLastFor must be more than zero.")
+            .Validate(static auth => auth.ConfirmationLinksLastFor > TimeSpan.Zero, "ConfirmationLinksLastFor must be more than zero.")
+            .Validate(static auth => auth.EmailsPerHour > 0, "EmailsPerHour must be more than zero.")
             .ValidateOnStart();
 
         // Before Identity's services, which leave out the ones that are already there.
@@ -77,5 +83,12 @@ public static class AuthExtensions
         services.AddSingleton<AttemptLimiter>();
         services.AddSingleton<DecoyPassword<TUser>>();
         services.AddScoped<IAuthenticator<TUser>, Authenticator<TUser>>();
+        services.AddScoped<IAuthorizationHandler, ConfirmedEmailHandler<TUser>>();
+
+        services.AddSingleton<LinkTokens>();
+        services.TryAddScoped<AccountMails<TUser>>();
+        services.AddScoped<LinkSender<TUser>>();
+        services.AddScoped<IAccountLinks<TUser>, AccountLinks<TUser>>();
+        LinkJobs.Register<TUser>(services);
     }
 }

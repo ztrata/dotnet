@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Identity;
@@ -20,6 +21,8 @@ public sealed class AuthResult : IResult
     /// <summary>Whether there were too many attempts, so that this one wasn't even tried.</summary>
     public bool IsRateLimited { get; private init; }
 
+    private TimeSpan RetryAfter { get; init; }
+
     /// <summary>The messages for each field, such as <c>Email</c>. Those about nothing in particular have an empty name.</summary>
     public IReadOnlyDictionary<string, string[]> Errors { get; }
 
@@ -31,7 +34,17 @@ public sealed class AuthResult : IResult
     internal static AuthResult RateLimited(string field) => new(CreateErrors(field, "There were too many attempts. Try again in a minute."))
     {
         IsRateLimited = true,
+        RetryAfter = TimeSpan.FromMinutes(1),
     };
+
+    internal static AuthResult TooManyEmails { get; } = new(CreateErrors("Email", "Too many emails were asked for. Try again later."))
+    {
+        IsRateLimited = true,
+        RetryAfter = TimeSpan.FromMinutes(10),
+    };
+
+    /// <summary>Doesn't say why, as the link may be someone else's.</summary>
+    internal static AuthResult InvalidLink { get; } = Fail("Token", "This link no longer works. Ask for a new one.");
 
     internal static AuthResult Fail(string field, string message) => new(CreateErrors(field, message));
 
@@ -59,7 +72,7 @@ public sealed class AuthResult : IResult
 
         if (IsRateLimited)
         {
-            context.Response.Headers.RetryAfter = "60";
+            context.Response.Headers.RetryAfter = ((int)RetryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
         }
 
         await Results.ValidationProblem(

@@ -17,6 +17,8 @@ internal static class AuthCookie
     /// <summary>For users who don't want to be remembered. Browsers can keep their cookie for longer than they are open.</summary>
     private static readonly TimeSpan SessionLength = TimeSpan.FromDays(1);
 
+    private static readonly object NeedsConfirmation = new();
+
     public static void Configure<TUser>(CookieAuthenticationOptions cookie, AuthOptions options, IHostEnvironment environment)
         where TUser : class
     {
@@ -30,11 +32,24 @@ internal static class AuthCookie
         cookie.Cookie.SecurePolicy = environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         cookie.Events.OnValidatePrincipal = ValidateAsync<TUser>;
         cookie.Events.OnRedirectToLogin = RedirectToLogin;
-        cookie.Events.OnRedirectToAccessDenied = static context =>
+        cookie.Events.OnRedirectToAccessDenied = context => RejectAsync(context, options.ConfirmEmailPath);
+    }
+
+    /// <summary>Notes that the request is refused because the user hasn't confirmed their email.</summary>
+    public static void SetNeedsConfirmation(HttpContext context) => context.Items[NeedsConfirmation] = true;
+
+    /// <summary>
+    /// Keeps a user signed in to this browser after a change that signs them out everywhere. The new cookie is remembered if the
+    /// old one was.
+    /// </summary>
+    public static async Task RefreshAsync<TUser>(HttpContext context, UserManager<TUser> users, IAuthenticator<TUser> authenticator, TUser user)
+        where TUser : class
+    {
+        var current = await context.AuthenticateAsync(Scheme);
+        if (current.Succeeded && users.GetUserId(current.Principal) == await users.GetUserIdAsync(user))
         {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return Task.CompletedTask;
-        };
+            await authenticator.SignInAsync(user, current.Properties.IsPersistent);
+        }
     }
 
     public static AuthenticationProperties CreateProperties(bool remember, TimeProvider clock) => new()
@@ -65,8 +80,7 @@ internal static class AuthCookie
     private static Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
     {
         var (request, response) = (context.Request, context.Response);
-        if (!request.Headers.ContainsKey("X-Inertia")
-            && !request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase))
+        if (!IsPage(request))
         {
             response.StatusCode = StatusCodes.Status401Unauthorized;
             return Task.CompletedTask;
@@ -78,9 +92,32 @@ internal static class AuthCookie
             return Task.CompletedTask;
         }
 
-        // The login page can't send the user back to a form's URL. With a 302, browsers could also repeat a DELETE at the login page.
-        response.StatusCode = StatusCodes.Status303SeeOther;
-        response.Headers.Location = (request.PathBase + context.Options.LoginPath).ToString();
+        // The login page can't send the user back to a form's URL.
+        SeeOther(context, context.Options.LoginPath);
         return Task.CompletedTask;
+    }
+
+    private static Task RejectAsync(RedirectContext<CookieAuthenticationOptions> context, PathString confirmEmailPath)
+    {
+        if (context.HttpContext.Items.ContainsKey(NeedsConfirmation) && IsPage(context.Request))
+        {
+            SeeOther(context, confirmEmailPath);
+        }
+        else
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static bool IsPage(HttpRequest request) =>
+        request.Headers.ContainsKey("X-Inertia") || request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Redirects with a 303. After a 302, browsers could repeat a DELETE at the other page.</summary>
+    private static void SeeOther(RedirectContext<CookieAuthenticationOptions> context, PathString path)
+    {
+        context.Response.StatusCode = StatusCodes.Status303SeeOther;
+        context.Response.Headers.Location = (context.Request.PathBase + path).ToString();
     }
 }

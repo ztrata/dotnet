@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\Ztrata.Authentication\Ztrata.Authentication.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Data\Ztrata.Data.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Inertia\Ztrata.Inertia.csproj" />
+    <ProjectReference Include="..\..\src\Ztrata.Mail\Ztrata.Mail.csproj" />
     <ProjectReference Include="..\..\src\Ztrata.Generator\Ztrata.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

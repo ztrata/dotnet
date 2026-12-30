@@ -622,7 +622,7 @@ public static class Login
 
 A result that you return responds with its errors in the same way as [validation](#validation), so they are also in `form.errors` on [Inertia pages](#forms).
 
-`SignOutAsync()` signs the user out in this browser. `ChangePasswordAsync(user, current, new)` signs them out everywhere else. So does anything else that changes the password, such as Identity's `UserManager<User>`, which you can inject for whatever `IAuthenticator` doesn't do.
+`SignOutAsync()` signs the user out in this browser. `ChangePasswordAsync(user, current, new)` signs them out everywhere else. Anything else that changes the password signs them out everywhere, such as [resetting it](#resetting-passwords), or Identity's `UserManager<User>`, which you can inject for whatever Ztrata doesn't do.
 
 The user is loaded for every request with the cookie. If they were deleted or soft-deleted, or their password was changed, they are signed out at once.
 
@@ -644,11 +644,142 @@ If nobody is signed in, pages redirect to `/login`, and other requests get a 401
 
 `[CurrentUser]` does this without `[Authorize]` too. For a route that doesn't need a user, make it nullable, as in `[CurrentUser] User? user`.
 
+### Resetting Passwords
+
+`IAccountLinks<User>` emails links to users, and handles them. It needs [mail](#mail), and the app's address for the links to start with:
+
+```csharp
+builder.AddZtrata(options => options
+    .UseData<AppDb>(db => db.UseSqlite("Data Source=app.db"))
+    .UseAuthentication<User>()
+    .UseMail());
+```
+
+```json
+{ "Mail": { "BaseUrl": "https://example.com" } }
+```
+
+The address is never taken from the request. Its `Host` header can be forged, and the link would then give its token to another site.
+
+A user who forgot their password asks for a link with their email:
+
+```csharp
+// Routes/Forgot-Password.cs → /forgot-password
+public record ForgottenPassword([Required] string Email);
+
+public static class ForgotPassword
+{
+    public static async Task<IResult> Post(ForgottenPassword body, IAccountLinks<User> links)
+    {
+        var result = await links.SendPasswordResetAsync(body.Email);
+        return result.Succeeded ? TypedResults.Redirect("/check-your-inbox") : result;
+    }
+}
+```
+
+The result is the same whether or not the email has an account, and takes about as long. Say something like "If you have an account, we have sent you a link".
+
+The link opens `/reset-password?token=...`. Make a page there with a field for the new password, which sends it along with the token:
+
+```csharp
+// Routes/Reset-Password.cs → /reset-password
+public record PasswordReset([Required] string Token, [Required] string NewPassword);
+
+public static class ResetPassword
+{
+    public static async Task<IResult> Post(PasswordReset body, IAccountLinks<User> links)
+    {
+        var result = await links.ResetPasswordAsync(body.Token, body.NewPassword);
+        return result.Succeeded ? TypedResults.Redirect("/login") : result;
+    }
+}
+```
+
+This signs the user out everywhere. A link works once, for an hour, and not after the password or email has changed. If it doesn't work, the error is for `Token`. A [locked account](#wrong-passwords) stays locked until its time is up.
+
+### Confirming Emails
+
+Send a link after a user has registered, or when they ask for another one:
+
+```csharp
+await links.SendEmailConfirmationAsync(user);
+```
+
+It opens `/confirm-email?token=...`, and works for a day. Make a page there with a button that sends the token in a `POST`, as some mail servers open links to check them:
+
+```csharp
+// Routes/Confirm-Email.cs → /confirm-email
+public record EmailConfirmation([Required] string Token);
+
+public static class ConfirmEmail
+{
+    public static async Task<IResult> Post(EmailConfirmation body, IAccountLinks<User> links)
+    {
+        var result = await links.ConfirmEmailAsync(body.Token);
+        return result.Succeeded ? TypedResults.Redirect("/dashboard") : result;
+    }
+}
+```
+
+Users can sign in before they have confirmed their email. For routes that need it, use `[RequireConfirmedEmail]` instead of `[Authorize]`:
+
+```csharp
+[RequireConfirmedEmail]
+public static class Projects
+```
+
+Pages then redirect to `/confirm-email` without a token, where you can offer to send another link. Other requests get a 403.
+
+To change an email, ask for the password too:
+
+```csharp
+var result = await links.SendEmailChangeAsync(user, body.Email, body.CurrentPassword);
+```
+
+The new address gets a link to the same page, and the old one is told about it. The user keeps the old email until the link is used, and is then signed out everywhere but in that browser. Changing or resetting the password cancels the link.
+
+Don't set `user.Email` yourself for this, as nothing would be confirmed or sent.
+
+### Account Emails
+
+There are defaults for all of these emails. To replace some of them, inherit from `AccountMails<User>`:
+
+```csharp
+public class MyAccountMails : AccountMails<User>
+{
+    public override Mailable ResetPassword(User user, AccountLink link) => new ResetMail(user, link);
+}
+
+public class ResetMail(User user, AccountLink link) : Mailable
+{
+    protected override void Build(MailBuilder mail) => mail
+        .To(link.Email, user.Name)
+        .Subject("Choose a new password")
+        .Text($"Hello {user.Name}! Choose a new password: {link.Url}");
+}
+```
+
+Register it after `AddZtrata`:
+
+```csharp
+builder.Services.AddScoped<AccountMails<User>, MyAccountMails>();
+```
+
+The others are `ConfirmEmail` and `EmailChanging`. Send a link to `link.Email`, and not to `user.Email`, which can still be the old one.
+
+Links are created and sent in a [job](#background-jobs), and tried again as often as [queued emails](#queued-emails). Jobs only hold addresses, the user's key and, for a new email, their security stamp. The links themselves are never stored in the queue. If servers share a queue, deploy this version to all of them before you use `IAccountLinks`.
+
+Links are encrypted with the same [keys](#keeping-users-signed-in) as the cookie, so they stop working if those are lost.
+
+In tests, [`FakeMail()`](https://www.nuget.org/packages/Ztrata.Mail) records the emails with links in `Sent`, but only once their job has run. The one that tells the old address is in `Queued`.
+
 ### Wrong Passwords
 
 Five wrong passwords lock the account for five minutes. Someone can also try 20 times a minute from one IP address, and 20 times a minute for one email. After that, the response is a 429. Each server counts these attempts on its own.
 
-A wrong email, a wrong password and a locked account all give the same answer, and take about as long. Otherwise, anyone could find out who has an account. Registering does tell that an email is in use.
+A wrong email, a wrong password and a locked account all give the same answer, and take about as long. Otherwise, anyone could find out who has an account. Registering does tell that an email is in use, and so does changing an email.
+
+Links to reset a password or confirm an email can be asked for 5 times an hour with one email. Asking also counts towards the limit of the IP address.
 
 If the app is behind a proxy, set up [forwarded headers](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer). Otherwise, all users seem to have the proxy's address, and share its limit.
 
@@ -663,6 +794,11 @@ options.UseAuthentication<User>(auth => auth.RememberFor = TimeSpan.FromDays(90)
 | `LoginPath` | `/login` | The page to sign in on. |
 | `RememberFor` | 30 days | How long users who are remembered stay signed in after their last visit. For others, it is a day, or until they close the browser. |
 | `AttemptsPerMinute` | `20` | For each IP address, and for each email. |
+| `EmailsPerHour` | `5` | How often links can be asked for with one email. |
+| `ResetPasswordPath` | `/reset-password` | The page that links to reset a password open. |
+| `ConfirmEmailPath` | `/confirm-email` | The page that links to confirm an email open. |
+| `ResetLinksLastFor` | 1 hour | |
+| `ConfirmationLinksLastFor` | 1 day | |
 
 Passwords need at least 8 characters. To change that, or when accounts are locked, configure Identity after `AddZtrata`:
 
