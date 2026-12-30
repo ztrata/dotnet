@@ -11,6 +11,7 @@ internal static class RouteEmitter
 
     private const string Binding = "global::Ztrata.Routing.RouteBinding";
     private const string ModelBinding = "global::Ztrata.Data.ModelBinding";
+    private const string CurrentUser = "global::Ztrata.Authentication.CurrentUserBinding";
     private const string Services = "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions";
 
     public static string Emit(IReadOnlyList<RouteModel> routes)
@@ -91,7 +92,24 @@ internal static class RouteEmitter
         Line(4, "{");
         Line(5, $"{Binding}.TraceFile(context, {Quote(route.File)});");
 
-        // Values from the URL come first, so a bad request is rejected before the body is read.
+        // Before anything else, so that whoever isn't signed in learns nothing from other errors.
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (parameters[i].Source == ParameterSource.CurrentUser)
+            {
+                Line(5, $"var p{i} = await {CurrentUser}.FindAsync<{parameters[i].Type}>(context);");
+                if (!parameters[i].IsOptional)
+                {
+                    Line(5, $"if (p{i} is null)");
+                    Line(5, "{");
+                    Line(6, $"await {CurrentUser}.RejectAsync(context);");
+                    Line(6, "return;");
+                    Line(5, "}");
+                }
+            }
+        }
+
+        // Values from the URL come next, so a bad request is rejected before the body is read.
         var hasUrlValues = parameters.Any(static parameter => parameter.Source is ParameterSource.Route or ParameterSource.Query);
         if (hasUrlValues)
         {

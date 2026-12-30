@@ -11,6 +11,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
 - **Automatic Validation:** Put standard .NET validation attributes on a request body, and your handler only runs if it is valid.
 - **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
+- **Authentication (`Ztrata.Authentication`):** Sign users in with a password and a cookie. Users are models, and a route gets who is signed in with `[CurrentUser]`.
 - **Mail (`Ztrata.Mail`):** Write each email as a class and a Razor component, and send it over SMTP. In development, emails are saved as files that you can open in a browser.
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (React, Vue, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
@@ -543,6 +544,154 @@ If your project has more than one target framework, choose one with `--framework
 In Production, `db:seed` does nothing unless you pass `--force`. The environment comes from `launchSettings.json`, as with `dotnet run`.
 
 In tests, call `await app.Services.SeedDatabaseAsync()`.
+
+## Authentication
+
+Add the `Ztrata.Authentication` package to sign users in with an email, a password and a cookie. Users are ordinary [models](#database-models), and ASP.NET Core Identity takes care of passwords, locked accounts and tokens.
+
+Inherit from `Authenticatable<T>` instead of `Model<T>`, or from `Authenticatable<User, Guid>` for another type of key:
+
+```csharp
+using Ztrata.Authentication;
+
+public class User : Authenticatable<User>
+{
+    public required string Name { get; set; }
+}
+```
+
+Turn it on in `Program.cs`:
+
+```csharp
+builder.AddZtrata(options => options
+    .UseData<AppDb>(db => db.UseSqlite("Data Source=app.db"))
+    .UseAuthentication<User>()); // Or UseAuthentication<User, Guid>()
+```
+
+Then add the new columns with a [migration](#migrations):
+
+```sh
+ztrata make:migration AddAuthentication
+ztrata migrate
+```
+
+If the table already has users, edit the migration before you apply it. Each user needs an `Email`, the same in upper case in `NormalizedEmail`, and their own random `SecurityStamp` and `ConcurrencyStamp`. The unique index can only be added after that.
+
+Emails are unique whatever their case, and the database enforces it. A soft-deleted user keeps theirs.
+
+`Email` and `EmailConfirmed` are in the user's JSON, and so are your own properties. The password's hash and the other private fields aren't. If other people can see a user, respond with only what they may see.
+
+### Signing In
+
+Inject `IAuthenticator<User>` to register users, and to sign them in and out:
+
+```csharp
+// Routes/Register.cs → /register
+public record Registration([Required] string Name, [Required] string Email, [Required] string Password);
+
+public static class Register
+{
+    public static async Task<IResult> Post(Registration body, IAuthenticator<User> auth)
+    {
+        var user = new User { Name = body.Name, Email = body.Email };
+        var result = await auth.RegisterAsync(user, body.Password);
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        await auth.SignInAsync(user);
+        return TypedResults.Redirect("/dashboard");
+    }
+}
+```
+
+```csharp
+// Routes/Login.cs → /login
+public record Credentials([Required] string Email, [Required] string Password, bool Remember);
+
+public static class Login
+{
+    public static async Task<IResult> Post(Credentials body, IAuthenticator<User> auth)
+    {
+        var result = await auth.SignInAsync(body.Email, body.Password, body.Remember);
+        return result.Succeeded ? TypedResults.Redirect("/dashboard") : result;
+    }
+}
+```
+
+A result that you return responds with its errors in the same way as [validation](#validation), so they are also in `form.errors` on [Inertia pages](#forms).
+
+`SignOutAsync()` signs the user out in this browser. `ChangePasswordAsync(user, current, new)` signs them out everywhere else. So does anything else that changes the password, such as Identity's `UserManager<User>`, which you can inject for whatever `IAuthenticator` doesn't do.
+
+The user is loaded for every request with the cookie. If they were deleted or soft-deleted, or their password was changed, they are signed out at once.
+
+### The Current User
+
+Put `[CurrentUser]` on a parameter to get who is signed in:
+
+```csharp
+// Routes/Dashboard.cs → /dashboard
+public static class Dashboard
+{
+    [Authorize]
+    public static InertiaResult Get([CurrentUser] User user) =>
+        Inertia.Render("dashboard", new { user.Name });
+}
+```
+
+If nobody is signed in, pages redirect to `/login`, and other requests get a 401. A page is a request that accepts HTML, or one from Inertia. The address of the page is in `ReturnUrl`. Only send users back with `TypedResults.LocalRedirect(returnUrl)`, which refuses other sites.
+
+`[CurrentUser]` does this without `[Authorize]` too. For a route that doesn't need a user, make it nullable, as in `[CurrentUser] User? user`.
+
+### Wrong Passwords
+
+Five wrong passwords lock the account for five minutes. Someone can also try 20 times a minute from one IP address, and 20 times a minute for one email. After that, the response is a 429. Each server counts these attempts on its own.
+
+A wrong email, a wrong password and a locked account all give the same answer, and take about as long. Otherwise, anyone could find out who has an account. Registering does tell that an email is in use.
+
+If the app is behind a proxy, set up [forwarded headers](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer). Otherwise, all users seem to have the proxy's address, and share its limit.
+
+### Authentication Settings
+
+```csharp
+options.UseAuthentication<User>(auth => auth.RememberFor = TimeSpan.FromDays(90));
+```
+
+| Option | Default | |
+|---|---|---|
+| `LoginPath` | `/login` | The page to sign in on. |
+| `RememberFor` | 30 days | How long users who are remembered stay signed in after their last visit. For others, it is a day, or until they close the browser. |
+| `AttemptsPerMinute` | `20` | For each IP address, and for each email. |
+
+Passwords need at least 8 characters. To change that, or when accounts are locked, configure Identity after `AddZtrata`:
+
+```csharp
+builder.Services.Configure<IdentityOptions>(identity => identity.Password.RequiredLength = 12);
+```
+
+Outside development, browsers only send the cookie over HTTPS.
+
+### Keeping Users Signed In
+
+The cookie is encrypted with ASP.NET Core's [data protection keys](https://learn.microsoft.com/aspnet/core/security/data-protection/configuration/overview). If those are lost, everyone is signed out. This happens whenever a container is replaced, unless you keep the keys somewhere else. Servers that share users also need to share the keys, and a name:
+
+```csharp
+builder.Services.AddDataProtection()
+    .SetApplicationName("my-app")
+    .PersistKeysToFileSystem(new DirectoryInfo("/var/my-app/keys"));
+```
+
+Anyone who can read the keys can sign in as any user, so protect them as you would a password.
+
+### Signing In During Tests
+
+```csharp
+using Ztrata.Authentication.Testing;
+
+var client = factory.CreateClient();
+await client.SignInAsync(factory.Services, user); // A user that is saved
+```
 
 ## Inertia Pages
 

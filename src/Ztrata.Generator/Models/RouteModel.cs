@@ -17,6 +17,9 @@ internal enum ParameterSource
     HttpResponse,
     User,
     RequestAborted,
+
+    /// <summary>The model of the user who is signed in.</summary>
+    CurrentUser,
 }
 
 /// <summary>How a route or query value is turned into the parameter's type.</summary>

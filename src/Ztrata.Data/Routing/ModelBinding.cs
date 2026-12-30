@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Ztrata.Data;
 
@@ -30,19 +29,7 @@ public static class ModelBinding
                 : null;
     }
 
-    private static DbContext GetContext<TModel>(HttpContext context)
-    {
-        foreach (var source in context.RequestServices.GetServices<IModelSource>())
-        {
-            if (source.Context.Model.FindEntityType(typeof(TModel)) is not null)
-            {
-                return source.Context;
-            }
-        }
-
-        throw new InvalidOperationException(
-            $"No DbContext has a '{typeof(TModel)}'. Add a DbSet for it, and register the context with options.UseData in AddZtrata.");
-    }
+    private static DbContext GetContext<TModel>(HttpContext context) => ModelSources.GetContext(context.RequestServices, typeof(TModel));
 
     public static Task RejectAsync(HttpContext context, string name) =>
         TypedResults.Problem($"'{name}' was not found.", statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
