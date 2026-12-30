@@ -895,11 +895,32 @@ Send it from anywhere you can inject `IMailer`:
 await mailer.SendAsync(new WelcomeMail(user));
 ```
 
-This waits for the mail server, so send emails from a [job](#background-jobs) if a request shouldn't have to.
+This waits for the mail server. If a request shouldn't have to, [queue the email](#queued-emails) instead.
 
 There is also `Html`, `Cc`, `Bcc`, `ReplyTo`, and `From` to replace the default sender. `Attach("invoice.pdf", bytes)` adds a file. Call `To` and the others again to add more addresses. Values that you put in `Html` aren't escaped, so use a [component](#emails-as-components) for anything a user typed.
 
 An email without a sender, recipient or content throws before it connects to the server. So does an address that isn't valid.
+
+### Queued Emails
+
+`QueueAsync` sends an email in the background, so a request doesn't wait for the mail server or fail when it is down:
+
+```csharp
+await mailer.QueueAsync(new WelcomeMail(user));
+```
+
+The email is rendered straight away, and the finished email goes into the [queue](#background-jobs). An error in the email or its component is thrown by `QueueAsync`.
+
+If sending fails, it is tried again after 30 seconds, and the wait doubles each time. After 5 retries, the error is logged and the email isn't sent. Change the number with `Mail:Retries` in the configuration, or `mail.Retries` in `UseMail()`. An email that the server refuses for good, such as for an address that doesn't exist, isn't tried again.
+
+Before you queue an email, keep in mind:
+
+- **A retry can send an email twice.** This happens if the connection drops after the server accepted the email, but before it could say so. Every attempt has the same `Message-ID`, which some mail servers and apps use to hide the second one.
+- **The queue holds the whole email**, including private links such as those that reset a password. With a [driver that stores jobs](#storing-jobs-elsewhere), protect that storage as you would the emails. Drivers also keep emails that failed.
+- **Large attachments may not fit in every queue.** They are stored as part of the email, and take up a third more space as JSON. Consider a link to the file instead.
+- **Emails that are slow to render still hold up the request.** Send those with `SendAsync` from a [job](#background-jobs) of your own.
+
+By default, jobs run one at a time, so a slow mail server holds up the others. Raise the queue's `Concurrency` to avoid that.
 
 ### Emails as Components
 
@@ -1026,7 +1047,7 @@ To try out a real server, or a local one such as [Mailpit](https://mailpit.axlle
 
 ### Other Ways to Send
 
-To send emails in another way, such as through a provider's API, register an `IMailTransport`. It gets the finished email, and replaces SMTP:
+To send emails in another way, such as through a provider's API, register an `IMailTransport`. It gets the finished email, and replaces SMTP. Throw a `MailRefusedException` with a status of 500 or higher if trying again is pointless, so that [queued emails](#queued-emails) aren't retried:
 
 ```csharp
 builder.Services.AddSingleton<IMailTransport, MyTransport>();

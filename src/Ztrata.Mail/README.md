@@ -30,6 +30,14 @@ public class WelcomeMail(User user) : Mailable
 await mailer.SendAsync(new WelcomeMail(user));
 ```
 
+This waits for the mail server. To send it in the background, with retries if that fails, use the queue:
+
+```csharp
+await mailer.QueueAsync(new WelcomeMail(user));
+```
+
+A retry can send an email twice, and the queue holds the whole email, including private links. See [Queued Emails](https://github.com/ztrata/dotnet#queued-emails).
+
 For HTML, write a Razor component with a parameter of the email's type, and use `.View<WelcomeEmail>()` instead of `Text`. Its CSS is moved inline, and a plain-text version is made from it:
 
 ```razor

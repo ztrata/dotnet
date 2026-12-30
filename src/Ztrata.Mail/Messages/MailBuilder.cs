@@ -79,7 +79,7 @@ public sealed class MailBuilder
 
     /// <summary>Attaches a file.</summary>
     /// <param name="name">The name that the recipient sees, such as <c>invoice.pdf</c>.</param>
-    /// <param name="content">What is in the file.</param>
+    /// <param name="content">What is in the file. Don't change it afterwards, as a queued email is sent later.</param>
     /// <param name="contentType">The type of the file, such as <c>application/pdf</c>. Taken from the name if left out.</param>
     public MailBuilder Attach(string name, byte[] content, string? contentType = null)
     {

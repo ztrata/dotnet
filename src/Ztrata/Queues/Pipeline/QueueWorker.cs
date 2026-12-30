@@ -299,7 +299,9 @@ internal sealed partial class QueueWorker(
         catch (Exception exception)
         {
             // Retrying jobs in memory during shutdown would use up the remaining attempts without any delay between them.
-            if (message.Attempt <= handler.Retries && !(_memory is not null && _stopping.IsCancellationRequested))
+            if (message.Attempt <= handler.Retries
+                && handler.CanRetry?.Invoke(exception) != false
+                && !(_memory is not null && _stopping.IsCancellationRequested))
             {
                 var delay = handler.GetDelay(message.Attempt);
                 LogRetrying(exception, handler.JobType, message.Attempt, delay);

@@ -25,7 +25,9 @@ public static class MailExtensions
             services.AddSingleton<IValidateOptions<MailOptions>, MailOptionsCheck>();
             services.TryAddSingleton<FileTransport>();
             services.TryAddSingleton<SmtpTransport>();
+            services.AddSingleton<MailDelivery>();
             services.AddSingleton<IMailer, Mailer>();
+            SendQueuedMail.Register(services);
         }
 
         if (configure is not null)
