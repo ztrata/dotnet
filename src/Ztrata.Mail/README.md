@@ -30,6 +30,24 @@ public class WelcomeMail(User user) : Mailable
 await mailer.SendAsync(new WelcomeMail(user));
 ```
 
+For HTML, write a Razor component with a parameter of the email's type, and use `.View<WelcomeEmail>()` instead of `Text`. Its CSS is moved inline, and a plain-text version is made from it:
+
+```razor
+@* WelcomeEmail.razor *@
+@using Ztrata.Mail
+@layout MailLayout
+
+<h1>Welcome, @Mail.User.Name!</h1>
+<p><a href="/projects">Create a project</a></p>
+
+@code {
+    [Parameter, EditorRequired]
+    public required WelcomeMail Mail { get; set; }
+}
+```
+
+This needs a public `User` property in `WelcomeMail`, and the app's address in `Mail:BaseUrl` for the link.
+
 Set the sender and the mail server in the app's configuration, such as `appsettings.json`:
 
 ```json

@@ -1,0 +1,17 @@
+@layout MailLayout
+@inject IGreeter Greeter
+<style>
+    .button { color: #fff; background: #000; }
+    .button:hover { background: #333; }
+    @@media print { .button { display: none; } }
+</style>
+<h1>@Greeter.Greet(Mail.Name)</h1>
+<p>Your order has shipped.</p>
+<p><a class="button" href="/orders/@Mail.OrderId">See your order</a></p>
+
+@code {
+    [Parameter, EditorRequired]
+    public required OrderMail Mail { get; set; }
+
+    protected override async Task OnInitializedAsync() => await Task.Yield();
+}

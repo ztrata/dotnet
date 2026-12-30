@@ -9,6 +9,11 @@ public sealed class MailOptions
     public MailAddress? From { get; set; }
 
     /// <summary>
+    /// The app's address, such as <c>https://example.com</c>. It goes before the paths of links in emails that are components.
+    /// </summary>
+    public Uri? BaseUrl { get; set; }
+
+    /// <summary>
     /// Really sends emails in development, instead of saving them as files.
     /// Turn it on to try out a mail server, and be careful not to email real people.
     /// </summary>

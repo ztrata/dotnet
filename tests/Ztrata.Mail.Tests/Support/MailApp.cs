@@ -33,6 +33,8 @@ internal sealed class MailApp : IAsyncDisposable, ILoggerProvider, ILogger
 
     public ConcurrentQueue<string> Logs { get; } = [];
 
+    public IServiceProvider Services => _app.Services;
+
     public IMailer Mailer => _app.Services.GetRequiredService<IMailer>();
 
     public string[] SavedFiles =>

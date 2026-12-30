@@ -11,7 +11,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **Built-In Background Queues (`IShouldQueue`):** Implement `IShouldQueue` on any job class, call `.DispatchAsync()`, and the built-in background worker runs it with its services injected.
 - **Automatic Validation:** Put standard .NET validation attributes on a request body, and your handler only runs if it is valid.
 - **Database Models (`Ztrata.Data`):** Inherit from `Model<T>` for timestamps, soft deletes and Active Record-style methods on top of Entity Framework Core. Ask for a `User` in a route, and it is loaded for you.
-- **Mail (`Ztrata.Mail`):** Write each email as a class and send it over SMTP. In development, emails are saved as files that you can open in a browser.
+- **Mail (`Ztrata.Mail`):** Write each email as a class and a Razor component, and send it over SMTP. In development, emails are saved as files that you can open in a browser.
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (React, Vue, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
@@ -748,9 +748,90 @@ await mailer.SendAsync(new WelcomeMail(user));
 
 This waits for the mail server, so send emails from a [job](#background-jobs) if a request shouldn't have to.
 
-There is also `Html`, `Cc`, `Bcc`, `ReplyTo`, and `From` to replace the default sender. `Attach("invoice.pdf", bytes)` adds a file. Call `To` and the others again to add more addresses. Values that you put in `Html` aren't escaped, so use `HtmlEncoder` for anything a user typed.
+There is also `Html`, `Cc`, `Bcc`, `ReplyTo`, and `From` to replace the default sender. `Attach("invoice.pdf", bytes)` adds a file. Call `To` and the others again to add more addresses. Values that you put in `Html` aren't escaped, so use a [component](#emails-as-components) for anything a user typed.
 
 An email without a sender, recipient or content throws before it connects to the server. So does an address that isn't valid.
+
+### Emails as Components
+
+To send HTML, write the email as a Razor component. Values in it are escaped, and it can use other components:
+
+```csharp
+// Emails/WelcomeMail.cs
+using Ztrata.Mail;
+
+public class WelcomeMail(User user) : Mailable
+{
+    public User User => user;
+
+    protected override void Build(MailBuilder mail) => mail
+        .To(user.Email, user.Name)
+        .Subject($"Welcome, {user.Name}")
+        .View<WelcomeEmail>();
+}
+```
+
+```razor
+@* Emails/WelcomeEmail.razor *@
+@using Ztrata.Mail
+@layout MailLayout
+
+<style>
+    .button { padding: 12px 24px; background-color: #2563eb; color: #ffffff; }
+</style>
+
+<h1>Welcome, @Mail.User.Name!</h1>
+<p><a class="button" href="/projects">Create a project</a></p>
+
+@code {
+    [Parameter, EditorRequired]
+    public required WelcomeMail Mail { get; set; }
+}
+```
+
+The component needs one `[Parameter]` of the email's type, with any name. `@inject` works as usual, and gets services from a scope of their own. Emails are also rendered in [jobs](#background-jobs), so don't rely on a request. There is no `HttpContext` or `NavigationManager`.
+
+Links need the app's address. Set it in the configuration, and `/projects` becomes `https://example.com/projects`:
+
+```json
+{ "Mail": { "BaseUrl": "https://example.com" } }
+```
+
+If it has a path, that is kept, as in `https://example.com/app/projects`. Without a base URL, an email with a relative link or image throws instead of being sent.
+
+CSS in `<style>` is moved to the elements it is for, as many email apps ignore stylesheets. Rules that can't be moved stay where they are, such as `@media` and `:hover`. If several rules set the same property, all values are kept in order, so an earlier one can be a fallback for apps that don't know the last. Styles on an element win from those, so add `!important` to them. Razor needs a second `@`, as in `@@media`. CSS in a `.razor.css` file isn't used.
+
+The plain-text version is made from the HTML, with the address of each link after its text. To write it yourself, call `Text` as well.
+
+#### Layouts
+
+`MailLayout` is a simple layout to start from. To make your own, write a component with `@Body` in it:
+
+```razor
+@* Emails/Layouts/ShopLayout.razor *@
+@inherits LayoutComponentBase
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <style>
+        body { font-family: Arial, sans-serif; color: #222222; }
+        .footer { font-size: 12px; color: #666666; }
+
+        @@media (max-width: 600px) {
+            .footer { font-size: 14px !important; }
+        }
+    </style>
+</head>
+<body>
+    <img src="/images/logo.png" alt="My Shop" width="120">
+    @Body
+    <p class="footer">My Shop, 1 High Street, London</p>
+</body>
+</html>
+```
+
+Then use `@layout ShopLayout` in your emails, with a `@using` for its namespace. An email without `@layout` has only its own HTML.
 
 ### Mail Server
 
