@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Ztrata.Mail;
@@ -19,7 +20,7 @@ public sealed class AccountLinksTests
     [Fact]
     public async Task Reset_Links_Work_Once_And_Sign_The_User_Out_Everywhere()
     {
-        await using var app = await LinkApp.StartAsync();
+        await using var app = await LinkApp.StartAsync(confirmed: true);
         using var client = await app.SignInAsync();
         var token = await app.GetResetTokenAsync(client);
         var other = await app.GetResetTokenAsync(client);
@@ -40,7 +41,7 @@ public sealed class AccountLinksTests
     [Fact]
     public async Task Of_The_Same_Reset_Link_At_Once_Only_One_Works()
     {
-        await using var app = await LinkApp.StartAsync();
+        await using var app = await LinkApp.StartAsync(confirmed: true);
         using var client = app.App.CreateClient();
         var token = await app.GetResetTokenAsync(client);
 
@@ -51,13 +52,14 @@ public sealed class AccountLinksTests
     }
 
     [Fact]
-    public async Task Asking_For_A_Reset_Does_The_Same_Whether_Or_Not_There_Is_A_User()
+    public async Task Asking_For_A_Reset_Queues_The_Same_Job_Regardless_Of_Confirmation()
     {
         var queue = new IdleQueue();
-        await using var app = await LinkApp.StartAsync(addServices: services => services.AddSingleton<IQueueDriver>(queue));
+        await using var app = await LinkApp.StartAsync(addServices: services => services.AddSingleton<IQueueDriver>(queue), confirmed: true);
+        await app.App.AddUserAsync("bob@example.com");
         using var client = app.App.CreateClient();
 
-        foreach (var email in new[] { LinkApp.Email, "eve@example.com" })
+        foreach (var email in new[] { LinkApp.Email, "bob@example.com", "eve@example.com" })
         {
             var response = await client.PostAsJsonAsync("/forgotpassword", new { email }, Token);
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -65,14 +67,18 @@ public sealed class AccountLinksTests
 
         // The job only has what was typed. The link is made when it runs, so it is never stored.
         Assert.Equal(
-            [("ztrata.authentication.send-password-reset", $$"""{"Email":"{{LinkApp.Email}}"}"""), ("ztrata.authentication.send-password-reset", """{"Email":"eve@example.com"}""")],
+            [
+                ("ztrata.authentication.send-password-reset", $$"""{"Email":"{{LinkApp.Email}}"}"""),
+                ("ztrata.authentication.send-password-reset", """{"Email":"bob@example.com"}"""),
+                ("ztrata.authentication.send-password-reset", """{"Email":"eve@example.com"}"""),
+            ],
             queue.Jobs.Select(static job => (job.Name, job.Data)));
     }
 
     [Fact]
     public async Task Unknown_Emails_Get_No_Email()
     {
-        await using var app = await LinkApp.StartAsync();
+        await using var app = await LinkApp.StartAsync(confirmed: true);
         using var client = app.App.CreateClient();
 
         await client.PostAsJsonAsync("/forgotpassword", new { email = "eve@example.com" }, Token);
@@ -86,9 +92,37 @@ public sealed class AccountLinksTests
     }
 
     [Fact]
+    public async Task Reset_Jobs_Skip_Unconfirmed_Addresses()
+    {
+        await using var app = await LinkApp.StartAsync();
+        await app.App.UseAsync<LinkSender<User>>(sender => sender.SendAsync(new SendPasswordReset(LinkApp.Email), Token));
+        Assert.Empty(app.Sent);
+    }
+
+    [Fact]
+    public async Task Reset_Links_Stop_Working_When_Confirmation_Is_Revoked()
+    {
+        await using var app = await LinkApp.StartAsync(confirmed: true);
+        using var client = app.App.CreateClient();
+        var token = await app.GetResetTokenAsync(client);
+
+        await app.App.UseAsync<UserManager<User>>(async users =>
+        {
+            var user = Assert.IsType<User>(await users.FindByEmailAsync(LinkApp.Email));
+            var stamp = user.SecurityStamp;
+            user.EmailConfirmed = false;
+            Assert.True((await users.UpdateAsync(user)).Succeeded);
+            Assert.Equal(stamp, user.SecurityStamp);
+        });
+
+        await AssertErrorAsync("token", await ResetAsync(client, token));
+        Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync()).StatusCode);
+    }
+
+    [Fact]
     public async Task Links_Start_With_The_Base_Url_And_Not_The_Host_Header()
     {
-        await using var app = await LinkApp.StartAsync(static auth => auth.ResetPasswordPath = "/new-password");
+        await using var app = await LinkApp.StartAsync(static auth => auth.ResetPasswordPath = "/new-password", confirmed: true);
         using var client = app.App.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/forgotpassword") { Content = JsonContent.Create(new { email = LinkApp.Email }) };
         request.Headers.Host = "evil.example";
@@ -106,8 +140,9 @@ public sealed class AccountLinksTests
     {
         await using var app = await LinkApp.StartAsync(static auth => auth.ConfirmationLinksLastFor = TimeSpan.FromHours(3));
         using var client = await app.SignInAsync();
-        var reset = await app.GetResetTokenAsync(client);
         var confirm = await app.GetConfirmationTokenAsync(client);
+        (await ConfirmAsync(client, confirm)).EnsureSuccessStatusCode();
+        var reset = await app.GetResetTokenAsync(client);
 
         app.Clock.Ahead = TimeSpan.FromMinutes(61);
         await AssertErrorAsync("token", await ResetAsync(client, reset));
@@ -122,8 +157,9 @@ public sealed class AccountLinksTests
     {
         await using var app = await LinkApp.StartAsync();
         using var client = await app.SignInAsync();
-        var reset = await app.GetResetTokenAsync(client);
         var confirm = await app.GetConfirmationTokenAsync(client);
+        (await ConfirmAsync(client, confirm)).EnsureSuccessStatusCode();
+        var reset = await app.GetResetTokenAsync(client);
 
         await AssertErrorAsync("token", await ResetAsync(client, confirm));
         await AssertErrorAsync("token", await ConfirmAsync(client, reset));
@@ -194,6 +230,7 @@ public sealed class AccountLinksTests
         using var here = await app.SignInAsync();
         using var elsewhere = await app.SignInAsync();
         var confirmOld = await app.GetConfirmationTokenAsync(here);
+        (await ConfirmAsync(here, confirmOld)).EnsureSuccessStatusCode();
         var reset = await app.GetResetTokenAsync(here);
         var token = await app.GetChangeTokenAsync(here, "Lovelace@example.com");
 
@@ -219,7 +256,7 @@ public sealed class AccountLinksTests
     [Fact]
     public async Task Resetting_The_Password_Cancels_A_New_Email()
     {
-        await using var app = await LinkApp.StartAsync();
+        await using var app = await LinkApp.StartAsync(confirmed: true);
         using var client = await app.SignInAsync();
         var stamp = (await app.GetUserAsync()).SecurityStamp;
         var change = await app.GetChangeTokenAsync(client, "eve@example.com");
@@ -264,6 +301,55 @@ public sealed class AccountLinksTests
             client.PutAsJsonAsync("/email", new { email, password }, Token);
     }
 
+    [Fact]
+    public async Task Email_Change_Password_Checks_Share_An_IP_Limit()
+    {
+        await using var app = await LinkApp.StartAsync(static auth => auth.AttemptsPerMinute = 2);
+        var first = await app.GetUserAsync();
+        var second = await app.App.AddUserAsync("bob@example.com");
+
+        await app.App.UseAsync<IServiceProvider>(async services =>
+        {
+            var accessor = services.GetRequiredService<IHttpContextAccessor>();
+            accessor.HttpContext = new DefaultHttpContext();
+            accessor.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.1");
+            try
+            {
+                var links = services.GetRequiredService<IAccountLinks<User>>();
+                var wrong = await links.SendEmailChangeAsync(first, "new@example.com", "wrong");
+                Assert.False(wrong.IsRateLimited);
+                Assert.Equal("CurrentPassword", Assert.Single(wrong.Errors).Key);
+                Assert.True((await links.SendEmailChangeAsync(second, "other@example.com", AuthApp.Password)).Succeeded);
+
+                var limited = await links.SendEmailChangeAsync(first, "new@example.com", "wrong");
+                Assert.True(limited.IsRateLimited);
+            }
+            finally
+            {
+                accessor.HttpContext = null;
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Keeping_The_Current_Email_Sends_Nothing_And_Uses_No_Email_Quota()
+    {
+        var queue = new IdleQueue();
+        await using var app = await LinkApp.StartAsync(
+            static auth => auth.EmailsPerHour = 1, services => services.AddSingleton<IQueueDriver>(queue));
+        using var client = await app.SignInAsync();
+
+        var response = await client.PutAsJsonAsync("/email", new { email = LinkApp.Email, password = AuthApp.Password }, Token);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(queue.Jobs);
+        Assert.Empty(app.Queued);
+
+        response = await client.PutAsJsonAsync("/email", new { email = "new@example.com", password = AuthApp.Password }, Token);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Single(queue.Jobs);
+        Assert.Single(app.Queued);
+    }
+
     [Theory]
     [InlineData("GET", "text/html", 303, "/confirm-email")]
     [InlineData("DELETE", "text/html", 303, "/confirm-email")]
@@ -296,10 +382,10 @@ public sealed class AccountLinksTests
         await using var app = await LinkApp.StartAsync(addServices: static services => services.AddScoped<AccountMails<User>, MyMails>());
         using var client = await app.SignInAsync();
 
+        (await ConfirmAsync(client, await app.GetConfirmationTokenAsync(client))).EnsureSuccessStatusCode();
         await app.GetResetTokenAsync(client);
-        await app.GetConfirmationTokenAsync(client);
 
-        Assert.Equal(["Hi Ada", "Confirm your email"], app.Sent.Select(static mail => mail.Subject));
+        Assert.Equal(["Confirm your email", "Hi Ada"], app.Sent.Select(static mail => mail.Subject));
     }
 
     [Fact]

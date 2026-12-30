@@ -677,7 +677,7 @@ public static class ForgotPassword
 }
 ```
 
-The result is the same whether or not the email has an account, and takes about as long. Say something like "If you have an account, we have sent you a link".
+Password reset links go to confirmed addresses. The request returns the same response for confirmed, unconfirmed, and unknown addresses. Say something like "If your email is confirmed, we'll send you a link".
 
 The link opens `/reset-password?token=...`. Make a page there with a field for the new password, which sends it along with the token:
 

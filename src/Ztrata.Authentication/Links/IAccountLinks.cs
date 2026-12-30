@@ -9,8 +9,8 @@ public interface IAccountLinks<TUser>
     where TUser : class
 {
     /// <summary>
-    /// Emails a link to <see cref="AuthOptions.ResetPasswordPath"/>, if there is a user with this email. The result doesn't say
-    /// whether there is, so show the same message either way.
+    /// Emails a link to <see cref="AuthOptions.ResetPasswordPath"/> for a confirmed email. Show the same message whether or not
+    /// a link can be sent.
     /// </summary>
     Task<AuthResult> SendPasswordResetAsync(string email);
 
@@ -26,7 +26,7 @@ public interface IAccountLinks<TUser>
 
     /// <summary>
     /// Emails a link to a new address, and tells the old one. The user keeps the old email until the link is used. Changing or
-    /// resetting the password cancels the link.
+    /// resetting the password cancels the link. Submitting the current address succeeds without sending email.
     /// </summary>
     Task<AuthResult> SendEmailChangeAsync(TUser user, string newEmail, string currentPassword);
 

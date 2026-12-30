@@ -25,7 +25,8 @@ internal sealed partial class LinkApp : IAsyncDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public static async Task<LinkApp> StartAsync(Action<AuthOptions>? configure = null, Action<IServiceCollection>? addServices = null)
+    public static async Task<LinkApp> StartAsync(
+        Action<AuthOptions>? configure = null, Action<IServiceCollection>? addServices = null, bool confirmed = false)
     {
         var links = new LinkApp();
         links.App = await AuthApp.StartAsync(
@@ -36,7 +37,7 @@ internal sealed partial class LinkApp : IAsyncDisposable
                 links._mail = services.FakeMail();
                 addServices?.Invoke(services);
             });
-        await links.App.AddUserAsync(Email);
+        await links.App.AddUserAsync(Email, confirmed);
         return links;
     }
 

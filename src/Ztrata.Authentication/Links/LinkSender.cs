@@ -28,7 +28,7 @@ internal sealed class LinkSender<TUser>(
 
     public async Task SendAsync(SendPasswordReset job, CancellationToken cancellationToken)
     {
-        if (await users.FindByEmailAsync(job.Email) is not { } user)
+        if (await users.FindByEmailAsync(job.Email) is not { } user || !await users.IsEmailConfirmedAsync(user))
         {
             return;
         }

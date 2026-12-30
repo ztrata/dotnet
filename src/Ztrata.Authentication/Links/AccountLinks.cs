@@ -44,7 +44,9 @@ internal sealed class AccountLinks<TUser>(
         return await UseAsync(LinkPurpose.ResetPassword, token, async (user, link) =>
         {
             // The stamp changes with the password, so this is also what makes a link work only once.
-            if (await users.GetSecurityStampAsync(user) != link.Stamp || await users.GetEmailAsync(user) != link.Email)
+            if (!await users.IsEmailConfirmedAsync(user)
+                || await users.GetSecurityStampAsync(user) != link.Stamp
+                || await users.GetEmailAsync(user) != link.Email)
             {
                 return null;
             }
@@ -78,11 +80,12 @@ internal sealed class AccountLinks<TUser>(
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(newEmail);
         ArgumentNullException.ThrowIfNull(currentPassword);
-        sender.ThrowIfNotReady();
 
         // Whoever finds a browser that is signed in could otherwise take over the account, or keep guessing.
         var email = (await users.GetEmailAsync(user))!;
-        if (!limiter.TryStart(address: null, users.NormalizeEmail(email)))
+        var address = accessor.HttpContext?.Connection.RemoteIpAddress;
+        var normalizedEmail = users.NormalizeEmail(email);
+        if (!limiter.TryStart(address, normalizedEmail))
         {
             return AuthResult.RateLimited("CurrentPassword");
         }
@@ -92,18 +95,25 @@ internal sealed class AccountLinks<TUser>(
             return Fail(errors.PasswordMismatch());
         }
 
+        if (email == newEmail)
+        {
+            return AuthResult.Success;
+        }
+
+        sender.ThrowIfNotReady();
         if (!EmailFormat.IsValid(newEmail))
         {
             return Fail(errors.InvalidEmail(newEmail));
         }
 
-        if (await emails.IsTakenAsync(user, users.NormalizeEmail(newEmail), CancellationToken.None))
+        var normalizedNewEmail = users.NormalizeEmail(newEmail);
+        if (await emails.IsTakenAsync(user, normalizedNewEmail, CancellationToken.None))
         {
             return Fail(errors.DuplicateEmail(newEmail));
         }
 
         // Both addresses get an email, and the new one may be a stranger's.
-        if (!TryStartEmail(email) || !limiter.TryStartEmail(address: null, users.NormalizeEmail(newEmail)))
+        if (!limiter.TryStartEmail(address: null, normalizedEmail) || !limiter.TryStartEmail(address: null, normalizedNewEmail))
         {
             return AuthResult.TooManyEmails;
         }

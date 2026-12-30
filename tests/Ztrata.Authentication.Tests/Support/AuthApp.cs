@@ -54,9 +54,9 @@ internal sealed class AuthApp : IAsyncDisposable
         BaseAddress = new("http://localhost"),
     };
 
-    public async Task<User> AddUserAsync(string email = "ada@example.com")
+    public async Task<User> AddUserAsync(string email = "ada@example.com", bool confirmed = false)
     {
-        var user = new User { Name = "Ada", Email = email };
+        var user = new User { Name = "Ada", Email = email, EmailConfirmed = confirmed };
         await UseAsync<IAuthenticator<User>>(async auth => Assert.True((await auth.RegisterAsync(user, Password)).Succeeded));
         return user;
     }
