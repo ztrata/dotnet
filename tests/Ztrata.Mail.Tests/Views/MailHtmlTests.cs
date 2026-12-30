@@ -5,12 +5,14 @@ public sealed class MailHtmlTests
     private static readonly Uri BaseUrl = new("https://example.com/shop");
 
     [Theory]
-    [InlineData("p { color: red } .a { color: blue }", "<p class=\"a\">", "color: blue")]
-    [InlineData(".a { color: blue } p { color: red }", "<p class=\"a\">", "color: blue")]
-    [InlineData("p { color: red } p { color: blue }", "<p>", "color: blue")]
-    [InlineData("p { color: red }", "<p style=\"color: blue\">", "color: blue")]
-    [InlineData("p { color: red !important }", "<p style=\"color: blue\">", "color: red")]
-    [InlineData("p { color: red !important }", "<p style=\"color: blue !important\">", "color: blue !important")]
+    [InlineData("p { color: red } .a { color: blue }", "<p class=\"a\">", "color: red; color: blue")]
+    [InlineData(".a { color: blue } p { color: red }", "<p class=\"a\">", "color: red; color: blue")]
+    [InlineData("p { color: red } p { color: blue }", "<p>", "color: red; color: blue")]
+    [InlineData("p { color: red } p { color: blue } p { color: red }", "<p>", "color: blue; color: red")]
+    [InlineData("p { display: block } .a { display: grid }", "<p class=\"a\">", "display: block; display: grid")]
+    [InlineData("p { color: red }", "<p style=\"color: blue\">", "color: red; color: blue")]
+    [InlineData("p { color: red !important }", "<p style=\"color: blue\">", "color: blue; color: red")]
+    [InlineData("p { color: red !important }", "<p style=\"color: blue !important\">", "color: red; color: blue !important")]
     [InlineData("p { margin-top: 1px } .a { margin: 0 }", "<p class=\"a\">", "margin-top: 1px; margin: 0")]
     [InlineData("p { background: red; background: linear-gradient(red, blue) }", "<p>", "background: red; background: linear-gradient(red, blue)")]
     [InlineData("p { mso-line-height-rule: exactly; COLOR: Red }", "<p>", "mso-line-height-rule: exactly; color: Red")]
@@ -49,6 +51,55 @@ public sealed class MailHtmlTests
     }
 
     [Theory]
+    [InlineData("@media print { p { color: blue !important } }")]
+    [InlineData("p:hover { color: blue ! IMPORTANT }")]
+    [InlineData("@import \"https://example.com/a.css\";")]
+    public void Important_Css_Is_Also_Kept_In_Its_Place_Next_To_Other_Important_Css(string other)
+    {
+        var html = Finish($"<style>{other} p, b {{ color: red !important; margin: 0 }}</style><p>x</p>");
+        Assert.Contains($"<style>{other}\np {{ color: red !important }}</style>", html);
+        Assert.Contains("<p style=\"margin: 0; color: red\">x</p>", html);
+    }
+
+    [Fact]
+    public void Important_Css_Is_Also_Kept_Next_To_A_Stylesheet_For_Some_Screens()
+    {
+        var html = Finish("<style>p { color: red !important }</style><style media=\"print\">p { color: blue !important }</style><p>x</p>");
+        Assert.Contains("<style>p { color: red !important }</style>", html);
+    }
+
+    [Fact]
+    public void Important_Css_Is_Only_Inline_When_No_Other_Css_Is_Important()
+    {
+        var html = Finish("<style>p { color: red !important } @media print { p { color: blue } }</style><p>x</p>");
+        Assert.Contains("<style>@media print { p { color: blue } }</style>", html);
+        Assert.Contains("<p style=\"color: red\">x</p>", html);
+    }
+
+    [Theory]
+    [InlineData("content: 'url(example)'")]
+    [InlineData("content: 'it\\'s url(example)'")]
+    [InlineData("color: red /* url(example) */")]
+    [InlineData("background: my-url(example)")]
+    [InlineData("background: url(var(--image))")]
+    [InlineData("background: url()")]
+    [InlineData("background: url('example")]
+    [InlineData("background: url(")]
+    [InlineData("background: url(https://example.com/a\\(2\\).png)")]
+    public void Css_Without_Relative_Links_Needs_No_Base_Url(string css) =>
+        Assert.Contains($"style=\"{css}\"", MailHtml.Finish($"<p style=\"{css}\">x</p>", "TestMail", baseUrl: null).Html);
+
+    [Theory]
+    [InlineData("url('/logo(2).png')", "url('https://example.com/shop/logo(2).png')")]
+    [InlineData("url( '/it\\'s.png' )", "url( 'https://example.com/shop/it\\'s.png' )")]
+    [InlineData("url(/logo\\(2\\).png)", "url(https://example.com/shop/logo\\(2\\).png)")]
+    [InlineData("url(/\\61 b.png)", "url(https://example.com/shop/ab.png)")]
+    [InlineData("URL(/a.png), url(\"/b.png\")", "URL(https://example.com/shop/a.png), url(\"https://example.com/shop/b.png\")")]
+    [InlineData("url(//example.com/\\3c/style>)", "url(https://example.com/\\3c /style>)")]
+    public void Links_In_Css_Become_Absolute(string css, string expected) =>
+        Assert.Contains($"{{ background: {expected} }}", Finish($"<style>p:hover {{ background: {css} }}</style><p>x</p>"));
+
+    [Theory]
     [InlineData("<a href=\"/a?b=1#c\">", "href=\"https://example.com/shop/a?b=1#c\"")]
     [InlineData("<a href=\"a\">", "href=\"https://example.com/shop/a\"")]
     [InlineData("<a href=\"//cdn.example.com/a\">", "href=\"https://cdn.example.com/a\"")]
@@ -67,6 +118,9 @@ public sealed class MailHtmlTests
     [InlineData("<p>a <b>b</b>, <i>c</i>.</p>", "a b, c.")]
     [InlineData("<ul><li><p>a</p></li><li>b<ol start=\"3\"><li>c</li><li>d<br>e</li></ol></li></ul><p>f</p>", "- a\n\n- b\n  3. c\n  4. d\n     e\n\nf")]
     [InlineData("<a href=\"/a\">Open</a> <a href=\"https://b.example\">https://b.example</a>", "Open (https://example.com/shop/a) https://b.example")]
+    [InlineData("<a href=\"/reset\">https://example.com/shop/Reset</a>", "https://example.com/shop/Reset (https://example.com/shop/reset)")]
+    [InlineData("<a href=\"/reset\">HTTPS://Example.com/shop/reset</a>", "HTTPS://Example.com/shop/reset")]
+    [InlineData("<a href=\"mailto:a@example.com\">A@example.com</a>", "A@example.com")]
     [InlineData("<a href=\"mailto:a@example.com\">a@example.com</a> <a href=\"#x\">Top</a>", "a@example.com Top")]
     [InlineData("<a href=\"/\"><img src=\"/a.png\" alt=\"Shop\"></a>", "Shop (https://example.com/shop/)")]
     [InlineData("<table><tr><th>Item</th><td>1&nbsp;kg</td></tr><tr><th>Tax</th><td>2</td></tr></table>", "Item 1 kg\nTax 2")]

@@ -18,7 +18,7 @@ public sealed class ViewTests
         var message = Assert.Single(transport.Sent);
         Assert.StartsWith("<!DOCTYPE html><html", message.Html);
         Assert.Contains(">Hi Ada &lt;script&gt;!</h1>", message.Html);
-        Assert.Contains("""href="https://shop.example.com/orders/7" style="color: #fff; background: #000">""", message.Html);
+        Assert.Contains("""href="https://shop.example.com/orders/7" style="color: #2563eb; color: #fff; background: #000">""", message.Html);
         Assert.Contains("""<td class="mail-content" style="padding: 32px;""", message.Html);
         Assert.Contains(".button:hover {", message.Html);
         Assert.Contains("@media print {", message.Html);

@@ -799,7 +799,7 @@ Links need the app's address. Set it in the configuration, and `/projects` becom
 
 If it has a path, that is kept, as in `https://example.com/app/projects`. Without a base URL, an email with a relative link or image throws instead of being sent.
 
-CSS in `<style>` is moved to the elements it is for, as many email apps ignore stylesheets. Rules that can't be moved stay where they are, such as `@media` and `:hover`. Styles on an element win from those, so add `!important` to them. Razor needs a second `@`, as in `@@media`. CSS in a `.razor.css` file isn't used.
+CSS in `<style>` is moved to the elements it is for, as many email apps ignore stylesheets. Rules that can't be moved stay where they are, such as `@media` and `:hover`. If several rules set the same property, all values are kept in order, so an earlier one can be a fallback for apps that don't know the last. Styles on an element win from those, so add `!important` to them. Razor needs a second `@`, as in `@@media`. CSS in a `.razor.css` file isn't used.
 
 The plain-text version is made from the HTML, with the address of each link after its text. To write it yourself, call `Text` as well.
 

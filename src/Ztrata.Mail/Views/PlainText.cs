@@ -105,18 +105,31 @@ internal sealed class PlainText
         }
 
         var text = _text.ToString(start, _text.Length - start).Trim();
-        var address = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("tel:", StringComparison.OrdinalIgnoreCase)
-            ? url[(url.IndexOf(':') + 1)..]
-            : url;
+        var isContact = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("tel:", StringComparison.OrdinalIgnoreCase);
+        var address = isContact ? url[(url.IndexOf(':') + 1)..] : url;
         if (text.Length == 0)
         {
             Write(address);
         }
-        else if (!text.EndsWith(address, StringComparison.OrdinalIgnoreCase))
+        else if (!text.EndsWith(address, StringComparison.OrdinalIgnoreCase)
+            || (!isContact && !text.EndsWith(address[FindPath(address)..], StringComparison.Ordinal)))
         {
             _hasSpace = true;
             Write($"({address})");
         }
+    }
+
+    /// <summary>Finds what comes after the scheme and domain of an address, as only there the case matters.</summary>
+    private static int FindPath(string address)
+    {
+        var domain = address.IndexOf("://", StringComparison.Ordinal);
+        if (domain < 0)
+        {
+            return address.IndexOf(':') + 1;
+        }
+
+        var path = address.AsSpan(domain + 3).IndexOfAny('/', '?', '#');
+        return path < 0 ? address.Length : domain + 3 + path;
     }
 
     private void WriteList(IElement list)

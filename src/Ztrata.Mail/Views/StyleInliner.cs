@@ -24,26 +24,31 @@ internal static partial class StyleInliner
         var styles = new Dictionary<IElement, List<Style>>();
         IElement[] targets = [document.DocumentElement, document.Body!, .. document.Body!.QuerySelectorAll("*")];
         var order = 0;
+        var sheets = new List<(IHtmlStyleElement Element, List<(Css.Rule Rule, bool IsCopy)> Rules)>();
+        var keepsImportant = false;
 
         foreach (var sheet in document.QuerySelectorAll("style").OfType<IHtmlStyleElement>().ToArray())
         {
             // The whole sheet is for some screens only.
             if (sheet.GetAttribute("media")?.Trim() is { Length: > 0 } media && !media.Equals("all", StringComparison.OrdinalIgnoreCase))
             {
+                keepsImportant |= Important().IsMatch(sheet.TextContent);
                 continue;
             }
 
-            var kept = new List<Css.Rule>();
+            var kept = new List<(Css.Rule Rule, bool IsCopy)>();
             foreach (var rule in Css.ParseRules(sheet.TextContent))
             {
                 // Rules inside of others can depend on anything, so those stay together.
                 if (rule.Block is null || rule.Prelude.StartsWith('@') || rule.Block.Contains('{'))
                 {
-                    kept.Add(rule);
+                    kept.Add((rule, IsCopy: false));
                     continue;
                 }
 
                 var declarations = Css.ParseDeclarations(rule.Block);
+                var important = string.Join("; ", declarations.Where(static declaration => declaration.IsImportant)
+                    .Select(static declaration => $"{declaration.Name}: {declaration.Value} !important"));
                 var keptSelectors = new List<string>();
                 foreach (var text in Css.Split(rule.Prelude, ','))
                 {
@@ -54,7 +59,13 @@ internal static partial class StyleInliner
                     }
 
                     order++;
-                    foreach (var element in targets.Where(element => selector.Match(element, document.DocumentElement)))
+                    var matches = targets.Where(element => selector.Match(element, document.DocumentElement)).ToArray();
+                    if (matches.Length > 0 && important.Length > 0)
+                    {
+                        kept.Add((new(text, $" {important} "), IsCopy: true));
+                    }
+
+                    foreach (var element in matches)
                     {
                         if (!styles.TryGetValue(element, out var list))
                         {
@@ -67,11 +78,23 @@ internal static partial class StyleInliner
 
                 if (keptSelectors.Count > 0)
                 {
-                    kept.Add(rule with { Prelude = string.Join(", ", keptSelectors) });
+                    kept.Add((rule with { Prelude = string.Join(", ", keptSelectors) }, IsCopy: false));
                 }
             }
 
-            if (kept.Count == 0)
+            sheets.Add((sheet, kept));
+
+            // What an imported stylesheet has isn't known.
+            keepsImportant |= kept.Any(static item => !item.IsCopy
+                && (item.Rule.Block is { } block ? Important().IsMatch(block) : item.Rule.Prelude.StartsWith("@import", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        foreach (var (sheet, rules) in sheets)
+        {
+            // An !important rule that stays would win from the inline style, even if the moved rule was !important too.
+            // With a copy of the moved rule in its old place, the same one wins as before.
+            var kept = rules.Where(item => !item.IsCopy || keepsImportant).Select(static item => item.Rule).ToArray();
+            if (kept.Length == 0)
             {
                 sheet.Remove();
             }
@@ -103,15 +126,14 @@ internal static partial class StyleInliner
             .ThenBy(static style => style.Order)
             .ToArray();
 
-        // A rule can set a property twice, with a fallback for older apps, so only those that another rule replaces are left out.
-        var last = new Dictionary<string, Style>(StringComparer.Ordinal);
+        // An earlier value can be the fallback for apps that don't know the last one, so only repeated values are left out.
+        var last = new Dictionary<(string Name, string Value), Style>();
         foreach (var style in sorted)
         {
-            last[style.Declaration.Name] = style;
+            last[(style.Declaration.Name, style.Declaration.Value)] = style;
         }
 
-        var used = sorted.Where(style => last[style.Declaration.Name] is var winner
-            && (winner.Order, winner.IsOwn, winner.Declaration.IsImportant) == (style.Order, style.IsOwn, style.Declaration.IsImportant));
+        var used = sorted.Where(style => ReferenceEquals(last[(style.Declaration.Name, style.Declaration.Value)], style));
 
         // Inline styles already win from others. Keeping !important would also make them win from media queries.
         return string.Join("; ", used.Select(static style =>
@@ -121,6 +143,9 @@ internal static partial class StyleInliner
     /// <param name="Order">The place of the rule among all rules.</param>
     /// <param name="IsOwn">Whether it comes from the element's own <c>style</c> attribute.</param>
     private sealed record Style(Css.Declaration Declaration, Priority Specificity, int Order, bool IsOwn);
+
+    [GeneratedRegex(@"!\s*important", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Important();
 
     [GeneratedRegex("""\\.|"[^"]*"|'[^']*'|\[[^\]]*\]""", RegexOptions.Singleline)]
     private static partial Regex NotPseudoClass();

@@ -28,7 +28,7 @@ internal static partial class AbsoluteLinks
         }
 
         string ResolveCss(string css, string place) =>
-            CssUrl().Replace(css, match => $"url({match.Groups["quote"]}{Resolve(match.Groups["url"].Value, place)}{match.Groups["quote"]})");
+            Css.ReplaceUrls(css, url => Resolve(url, place));
 
         string Resolve(string url, string place)
         {
@@ -102,7 +102,4 @@ internal static partial class AbsoluteLinks
     // Not Uri.TryCreate, which takes "/path" for a file on Linux.
     [GeneratedRegex(@"^[a-z][a-z0-9+.-]*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Scheme();
-
-    [GeneratedRegex("""url\(\s*(?<quote>["']?)(?<url>[^"')]+)\k<quote>\s*\)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex CssUrl();
 }
