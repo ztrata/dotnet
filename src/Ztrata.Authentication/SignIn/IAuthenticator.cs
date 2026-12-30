@@ -2,7 +2,7 @@ namespace Ztrata.Authentication;
 
 /// <summary>Registers users, and signs them in and out. For anything else, such as resetting a password, use Identity's <c>UserManager</c>.</summary>
 /// <typeparam name="TUser">The model of a user.</typeparam>
-public interface IAuth<TUser>
+public interface IAuthenticator<TUser>
     where TUser : class
 {
     /// <summary>Saves a new user, without signing them in. This also works outside of a request, such as in a seeder.</summary>

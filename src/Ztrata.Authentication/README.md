@@ -6,12 +6,12 @@ Sign users in to [Ztrata](https://www.nuget.org/packages/Ztrata) apps with an em
 dotnet add package Ztrata.Authentication --prerelease
 ```
 
-Inherit from `AuthUser<T>`, and add the user to your `DbContext`:
+Inherit from `Authenticatable<T>`, and add the user to your `DbContext`:
 
 ```csharp
 using Ztrata.Authentication;
 
-public class User : AuthUser<User>
+public class User : Authenticatable<User>
 {
     public required string Name { get; set; }
 }
@@ -25,10 +25,10 @@ builder.AddZtrata(options => options
     .UseAuthentication<User>());
 ```
 
-Sign users in with `IAuth<User>`:
+Sign users in with `IAuthenticator<User>`:
 
 ```csharp
-public static async Task<IResult> Post(Credentials body, IAuth<User> auth)
+public static async Task<IResult> Post(Credentials body, IAuthenticator<User> auth)
 {
     var result = await auth.SignInAsync(body.Email, body.Password, body.Remember);
     return result.Succeeded ? TypedResults.Redirect("/dashboard") : result;

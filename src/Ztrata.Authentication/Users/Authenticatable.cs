@@ -6,19 +6,19 @@ using Ztrata.Data;
 namespace Ztrata.Authentication;
 
 /// <summary>A user who can sign in, with an <see cref="int"/> key.</summary>
-/// <typeparam name="TSelf">The model itself, as in <c>class User : AuthUser&lt;User&gt;</c>.</typeparam>
-public abstract class AuthUser<TSelf> : AuthUser<TSelf, int>
-    where TSelf : AuthUser<TSelf>;
+/// <typeparam name="TSelf">The model itself, as in <c>class User : Authenticatable&lt;User&gt;</c>.</typeparam>
+public abstract class Authenticatable<TSelf> : Authenticatable<TSelf, int>
+    where TSelf : Authenticatable<TSelf>;
 
 /// <summary>
 /// A user who can sign in, with a key of your choice. What is private, such as the password's hash, is left out of JSON,
 /// and is ignored when JSON is read.
 /// </summary>
-/// <typeparam name="TSelf">The model itself, as in <c>class User : AuthUser&lt;User, Guid&gt;</c>.</typeparam>
+/// <typeparam name="TSelf">The model itself, as in <c>class User : Authenticatable&lt;User, Guid&gt;</c>.</typeparam>
 /// <typeparam name="TKey">The type of the key.</typeparam>
 [Index("NormalizedEmail", IsUnique = true)]
-public abstract class AuthUser<TSelf, TKey> : Model<TSelf, TKey>
-    where TSelf : AuthUser<TSelf, TKey>
+public abstract class Authenticatable<TSelf, TKey> : Model<TSelf, TKey>
+    where TSelf : Authenticatable<TSelf, TKey>
     where TKey : notnull
 {
     /// <summary>What the user signs in with. No two users can have the same one, even if the case differs.</summary>
@@ -42,7 +42,7 @@ public abstract class AuthUser<TSelf, TKey> : Model<TSelf, TKey>
     /// <summary>Whether the user has shown that the email is theirs.</summary>
     public bool EmailConfirmed { get; set; }
 
-    /// <summary>Set it with <see cref="IAuth{TUser}"/> or <c>UserManager</c>, which hash the password. Null if the user has none.</summary>
+    /// <summary>Set it with <see cref="IAuthenticator{TUser}"/> or <c>UserManager</c>, which hash the password. Null if the user has none.</summary>
     [JsonIgnore]
     public string? PasswordHash { get; set; }
 

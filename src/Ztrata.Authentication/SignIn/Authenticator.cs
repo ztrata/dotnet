@@ -7,7 +7,7 @@ using Ztrata.Data;
 
 namespace Ztrata.Authentication;
 
-internal sealed partial class Auth<TUser>(
+internal sealed partial class Authenticator<TUser>(
     UserManager<TUser> users,
     IUserClaimsPrincipalFactory<TUser> principals,
     IHttpContextAccessor accessor,
@@ -15,7 +15,7 @@ internal sealed partial class Auth<TUser>(
     DecoyPassword<TUser> decoy,
     TimeProvider clock,
     IServiceProvider services,
-    ILogger<Auth<TUser>> logger) : IAuth<TUser>
+    ILogger<Authenticator<TUser>> logger) : IAuthenticator<TUser>
     where TUser : class
 {
     private HttpContext Context => accessor.HttpContext

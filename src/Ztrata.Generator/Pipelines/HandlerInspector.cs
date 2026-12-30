@@ -198,12 +198,12 @@ internal static class HandlerInspector
     private static bool AcceptsNull(IParameterSymbol parameter) =>
         parameter.HasExplicitDefaultValue || parameter.Type.NullableAnnotation == NullableAnnotation.Annotated;
 
-    /// <summary>Whether the type is <c>TSelf</c> of <c>Ztrata.Authentication.AuthUser&lt;TSelf, TKey&gt;</c>.</summary>
-    private static bool IsAuthUser(ITypeSymbol type)
+    /// <summary>Whether the type is <c>TSelf</c> of <c>Ztrata.Authentication.Authenticatable&lt;TSelf, TKey&gt;</c>.</summary>
+    private static bool IsAuthenticatable(ITypeSymbol type)
     {
         for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
         {
-            if (parent.TypeArguments.Length == 2 && parent.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Authentication.AuthUser")
+            if (parent.TypeArguments.Length == 2 && parent.ToDisplayString(SymbolExtensions.MetadataFormat) == "Ztrata.Authentication.Authenticatable")
             {
                 return SymbolEqualityComparer.Default.Equals(parent.TypeArguments[0], type);
             }
@@ -231,7 +231,7 @@ internal static class HandlerInspector
                 case "Microsoft.AspNetCore.Mvc.FromServicesAttribute":
                     return (ParameterSource.Service, "", null);
                 case "Ztrata.Authentication.CurrentUserAttribute":
-                    return (ParameterSource.CurrentUser, "", IsAuthUser(parameter.Type) ? null : "[CurrentUser] needs a model that inherits from AuthUser");
+                    return (ParameterSource.CurrentUser, "", IsAuthenticatable(parameter.Type) ? null : "[CurrentUser] needs a model that inherits from Authenticatable");
                 case "Microsoft.AspNetCore.Mvc.FromHeaderAttribute"
                     or "Microsoft.AspNetCore.Mvc.FromFormAttribute"
                     or "Microsoft.AspNetCore.Http.AsParametersAttribute"

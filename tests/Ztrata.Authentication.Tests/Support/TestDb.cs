@@ -3,19 +3,19 @@ using Ztrata.Data;
 
 namespace Ztrata.Authentication.Tests;
 
-public class User : AuthUser<User>, ISoftDeletes
+public class User : Authenticatable<User>, ISoftDeletes
 {
     public required string Name { get; set; }
 
     public DateTime? DeletedAt { get; set; }
 }
 
-public class Member : AuthUser<Member, Guid>;
+public class Member : Authenticatable<Member, Guid>;
 
 /// <summary>A key without a type converter.</summary>
 public readonly record struct StaffId(Guid Value);
 
-public class Staff : AuthUser<Staff, StaffId>;
+public class Staff : Authenticatable<Staff, StaffId>;
 
 public class TestDb(DbContextOptions<TestDb> options) : DbContext(options)
 {

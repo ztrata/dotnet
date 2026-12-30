@@ -12,7 +12,7 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
     IUserSecurityStampStore<TUser>,
     IUserLockoutStore<TUser>,
     IUniqueEmails<TUser>
-    where TUser : AuthUser<TUser, TKey>
+    where TUser : Authenticatable<TUser, TKey>
     where TKey : notnull
 {
     private readonly DbContext _db = ModelSources.GetContext(services, typeof(TUser));
@@ -49,7 +49,7 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
             entry.State = EntityState.Modified;
         }
 
-        user.ConcurrencyStamp = AuthUser<TUser, TKey>.NewStamp();
+        user.ConcurrencyStamp = Authenticatable<TUser, TKey>.NewStamp();
         try
         {
             await _db.SaveChangesAsync(cancellationToken);

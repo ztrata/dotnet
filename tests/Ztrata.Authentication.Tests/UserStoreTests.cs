@@ -7,7 +7,7 @@ namespace Ztrata.Authentication.Tests;
 
 /// <summary>Uses the storage through Identity's own <see cref="UserManager{TUser}"/>.</summary>
 public abstract class UserStoreContract<TUser, TKey>
-    where TUser : AuthUser<TUser, TKey>
+    where TUser : Authenticatable<TUser, TKey>
     where TKey : notnull
 {
     private protected static CancellationToken Token => TestContext.Current.CancellationToken;

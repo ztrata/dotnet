@@ -57,7 +57,7 @@ internal sealed class AuthApp : IAsyncDisposable
     public async Task<User> AddUserAsync(string email = "ada@example.com")
     {
         var user = new User { Name = "Ada", Email = email };
-        await UseAsync<IAuth<User>>(async auth => Assert.True((await auth.RegisterAsync(user, Password)).Succeeded));
+        await UseAsync<IAuthenticator<User>>(async auth => Assert.True((await auth.RegisterAsync(user, Password)).Succeeded));
         return user;
     }
 

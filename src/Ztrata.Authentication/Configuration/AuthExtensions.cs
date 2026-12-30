@@ -12,22 +12,22 @@ namespace Microsoft.AspNetCore.Builder;
 
 public static class AuthExtensions
 {
-    /// <summary>Lets users sign in with <see cref="IAuth{TUser}"/>, and routes get them with <c>[CurrentUser]</c>.</summary>
+    /// <summary>Lets users sign in with <see cref="IAuthenticator{TUser}"/>, and routes get them with <c>[CurrentUser]</c>.</summary>
     /// <typeparam name="TUser">The model of a user. It must be in a <c>DbContext</c> that is registered with <c>UseData</c>.</typeparam>
     public static ZOptions UseAuthentication<TUser>(this ZOptions options, Action<AuthOptions>? configure = null)
-        where TUser : AuthUser<TUser> =>
+        where TUser : Authenticatable<TUser> =>
         options.UseAuthentication<TUser, int>(configure);
 
     /// <inheritdoc cref="UseAuthentication{TUser}"/>
     /// <typeparam name="TKey">The type of the user's key.</typeparam>
     public static ZOptions UseAuthentication<TUser, TKey>(this ZOptions options, Action<AuthOptions>? configure = null)
-        where TUser : AuthUser<TUser, TKey>
+        where TUser : Authenticatable<TUser, TKey>
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(options);
 
         var services = options.Services;
-        if (services.All(static service => service.ServiceType != typeof(IAuth<TUser>)))
+        if (services.All(static service => service.ServiceType != typeof(IAuthenticator<TUser>)))
         {
             AddServices<TUser, TKey>(services);
         }
@@ -41,7 +41,7 @@ public static class AuthExtensions
     }
 
     private static void AddServices<TUser, TKey>(IServiceCollection services)
-        where TUser : AuthUser<TUser, TKey>
+        where TUser : Authenticatable<TUser, TKey>
         where TKey : notnull
     {
         services.AddOptions<AuthOptions>()
@@ -76,6 +76,6 @@ public static class AuthExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AttemptLimiter>();
         services.AddSingleton<DecoyPassword<TUser>>();
-        services.AddScoped<IAuth<TUser>, Auth<TUser>>();
+        services.AddScoped<IAuthenticator<TUser>, Authenticator<TUser>>();
     }
 }

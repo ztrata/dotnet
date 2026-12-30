@@ -549,12 +549,12 @@ In tests, call `await app.Services.SeedDatabaseAsync()`.
 
 Add the `Ztrata.Authentication` package to sign users in with an email, a password and a cookie. Users are ordinary [models](#database-models), and ASP.NET Core Identity takes care of passwords, locked accounts and tokens.
 
-Inherit from `AuthUser<T>` instead of `Model<T>`, or from `AuthUser<User, Guid>` for another type of key:
+Inherit from `Authenticatable<T>` instead of `Model<T>`, or from `Authenticatable<User, Guid>` for another type of key:
 
 ```csharp
 using Ztrata.Authentication;
 
-public class User : AuthUser<User>
+public class User : Authenticatable<User>
 {
     public required string Name { get; set; }
 }
@@ -583,7 +583,7 @@ Emails are unique whatever their case, and the database enforces it. A soft-dele
 
 ### Signing In
 
-Inject `IAuth<User>` to register users, and to sign them in and out:
+Inject `IAuthenticator<User>` to register users, and to sign them in and out:
 
 ```csharp
 // Routes/Register.cs → /register
@@ -591,7 +591,7 @@ public record Registration([Required] string Name, [Required] string Email, [Req
 
 public static class Register
 {
-    public static async Task<IResult> Post(Registration body, IAuth<User> auth)
+    public static async Task<IResult> Post(Registration body, IAuthenticator<User> auth)
     {
         var user = new User { Name = body.Name, Email = body.Email };
         var result = await auth.RegisterAsync(user, body.Password);
@@ -612,7 +612,7 @@ public record Credentials([Required] string Email, [Required] string Password, b
 
 public static class Login
 {
-    public static async Task<IResult> Post(Credentials body, IAuth<User> auth)
+    public static async Task<IResult> Post(Credentials body, IAuthenticator<User> auth)
     {
         var result = await auth.SignInAsync(body.Email, body.Password, body.Remember);
         return result.Succeeded ? TypedResults.Redirect("/dashboard") : result;
@@ -622,7 +622,7 @@ public static class Login
 
 A result that you return responds with its errors in the same way as [validation](#validation), so they are also in `form.errors` on [Inertia pages](#forms).
 
-`SignOutAsync()` signs the user out in this browser. `ChangePasswordAsync(user, current, new)` signs them out everywhere else. So does anything else that changes the password, such as Identity's `UserManager<User>`, which you can inject for whatever `IAuth` doesn't do.
+`SignOutAsync()` signs the user out in this browser. `ChangePasswordAsync(user, current, new)` signs them out everywhere else. So does anything else that changes the password, such as Identity's `UserManager<User>`, which you can inject for whatever `IAuthenticator` doesn't do.
 
 The user is loaded for every request with the cookie. If they were deleted or soft-deleted, or their password was changed, they are signed out at once.
 

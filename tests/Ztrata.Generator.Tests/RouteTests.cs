@@ -83,7 +83,7 @@ public class RouteTests
         """
         namespace App;
 
-        public class User : Ztrata.Authentication.AuthUser<User>;
+        public class User : Ztrata.Authentication.Authenticatable<User>;
         """),
         ("Routes/Users/[User].cs",
         """
@@ -111,8 +111,8 @@ public class RouteTests
     [InlineData("Routes/A.cs", "public static class A { public static void Get(ref int page) { } }", "ZTR105", "by reference")]
     [InlineData("Routes/A.cs", "public class Post : Ztrata.Data.Model<Post>; public static class Posts { public static void Get(Post post) { } }", "ZTR105", "no [post]")]
     [InlineData("Routes/[Post].cs", "public class Post : Ztrata.Data.Model<Post, Version>; public static class Posts { public static void Get(Post post) { } }", "ZTR105", "its key cannot be read")]
-    [InlineData("Routes/A.cs", "public class Post : Ztrata.Data.Model<Post>; public static class A { public static void Get([Ztrata.Authentication.CurrentUser] Post user) { } }", "ZTR105", "inherits from AuthUser")]
-    [InlineData("Routes/[User].cs", "public class User : Ztrata.Authentication.AuthUser<User>; public static class A { public static void Get([Ztrata.Authentication.CurrentUser] User user) { } }", "ZTR104", "'user'")]
+    [InlineData("Routes/A.cs", "public class Post : Ztrata.Data.Model<Post>; public static class A { public static void Get([Ztrata.Authentication.CurrentUser] Post user) { } }", "ZTR105", "inherits from Authenticatable")]
+    [InlineData("Routes/[User].cs", "public class User : Ztrata.Authentication.Authenticatable<User>; public static class A { public static void Get([Ztrata.Authentication.CurrentUser] User user) { } }", "ZTR104", "'user'")]
     [InlineData("Routes/A.cs", "public static class A { public static void Get<T>() { } }", "ZTR106", "generic")]
     [InlineData("Routes/A.cs", "file static class A { public static void Get() { } }", "ZTR106", "not accessible")]
     [InlineData("Routes/A.cs", "file class Secret : Attribute; public static class A { [Secret] public static void Get() { } }", "ZTR106", "[Secret]")]
