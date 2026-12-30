@@ -15,6 +15,11 @@ internal sealed class MailOptionsCheck(IHostEnvironment environment, IServicePro
             return ValidateOptionsResult.Fail("Mail:BaseUrl must be the app's whole address, such as https://example.com.");
         }
 
+        if (options.Retries < 0)
+        {
+            return ValidateOptionsResult.Fail("Mail:Retries must be zero or more.");
+        }
+
         // Another package's transport checks its own settings.
         if (options.SavesFiles(environment) || services.IsService(typeof(IMailTransport)))
         {

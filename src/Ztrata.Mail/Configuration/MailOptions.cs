@@ -19,6 +19,12 @@ public sealed class MailOptions
     /// </summary>
     public bool SendInDevelopment { get; set; }
 
+    /// <summary>
+    /// How many times to try again if an email from <see cref="IMailer.QueueAsync"/> can't be sent.
+    /// The first wait is 30 seconds, and it doubles each time, up to one day.
+    /// </summary>
+    public int Retries { get; set; } = 5;
+
     /// <summary>The mail server that sends the emails.</summary>
     public SmtpOptions Smtp { get; } = new();
 

@@ -190,11 +190,17 @@ internal sealed partial class QueueWorker(
         using var done = new CancellationTokenSource();
         var extending = ExtendAsync(claim, lost, done.Token);
 
-        var result = await AttemptAsync(claim.Job, lost.Token, cancellationToken);
-
-        // This has to stop first. Otherwise, it could find that the claim is gone because the job has just finished.
-        await done.CancelAsync();
-        await extending;
+        JobResult result;
+        try
+        {
+            result = await AttemptAsync(claim.Job, lost.Token, cancellationToken);
+        }
+        finally
+        {
+            // This has to stop first. Otherwise, it could find that the claim is gone because the job has just finished.
+            await done.CancelAsync();
+            await extending;
+        }
 
         // The job may have ignored that it was cancelled, but its result no longer counts.
         return lost.IsCancellationRequested ? JobResult.Lost : result;
@@ -299,7 +305,9 @@ internal sealed partial class QueueWorker(
         catch (Exception exception)
         {
             // Retrying jobs in memory during shutdown would use up the remaining attempts without any delay between them.
-            if (message.Attempt <= handler.Retries && !(_memory is not null && _stopping.IsCancellationRequested))
+            if (message.Attempt <= handler.Retries
+                && !(_memory is not null && _stopping.IsCancellationRequested)
+                && CanRetry(handler, exception))
             {
                 var delay = handler.GetDelay(message.Attempt);
                 LogRetrying(exception, handler.JobType, message.Attempt, delay);
@@ -310,6 +318,20 @@ internal sealed partial class QueueWorker(
             return handler.FailedAsync is { } failed
                 ? await RunFailedAsync(message, handler.JobType, services => failed(job, exception, services, cancellation.Token), exception, lost, stopping, cancellation.Token)
                 : JobResult.Failed(exception);
+        }
+    }
+
+    /// <summary>Whether trying again could help. If the job's own check throws, it might, and the number of retries still limits it.</summary>
+    private bool CanRetry(JobHandler handler, Exception exception)
+    {
+        try
+        {
+            return handler.CanRetry?.Invoke(exception) != false;
+        }
+        catch (Exception checkException)
+        {
+            LogRetryCheckThrew(checkException, handler.JobType);
+            return true;
         }
     }
 
@@ -476,4 +498,7 @@ internal sealed partial class QueueWorker(
 
     [LoggerMessage(13, LogLevel.Warning, "The reservation of job {Job} ran out before it finished here, so it may run again.")]
     private partial void LogClaimLost(string job);
+
+    [LoggerMessage(14, LogLevel.Error, "The check for whether job {Job} can be retried threw an exception, so it counts as one that can.")]
+    private partial void LogRetryCheckThrew(Exception exception, Type job);
 }

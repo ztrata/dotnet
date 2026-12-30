@@ -42,6 +42,8 @@ internal sealed class MailApp : IAsyncDisposable, ILoggerProvider, ILogger
 
     public Task StartAsync() => _app.StartAsync(TestContext.Current.CancellationToken);
 
+    public Task StopAsync() => _app.StopAsync(TestContext.Current.CancellationToken);
+
     public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
