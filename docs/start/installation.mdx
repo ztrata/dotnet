@@ -1,0 +1,33 @@
+---
+title: Installation
+description: Install the .NET SDK and Ztrata CLI, then check the tools needed by your chosen template.
+sidebar:
+  order: 2
+---
+
+## Install the prerequisites
+
+- Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Both starter templates target `net10.0`. Run `dotnet --list-sdks` and check that a `10.0` SDK is listed.
+- For the **Pages** template, install [Node.js](https://nodejs.org/) 22.12 or later with npm. Check with `node --version` and `npm --version`. The **Empty** template only needs .NET.
+
+## Install the Ztrata CLI
+
+```sh
+dotnet tool install --global Ztrata.Cli --prerelease
+ztrata --help
+```
+
+If your shell can't find `ztrata`, reopen the terminal and try again. If it still can't find the command, check that the .NET global tools directory is on your `PATH`. The default is `%USERPROFILE%\.dotnet\tools` on Windows and `$HOME/.dotnet/tools` on macOS and Linux.
+
+Use this command to update an existing installation to the latest prerelease.
+
+```sh
+dotnet tool update --global Ztrata.Cli --prerelease
+```
+
+When you run `ztrata new`, the CLI installs the matching version of the project templates if needed.
+
+## Create your first project
+
+- [Empty quickstart](../web-api/quickstart.mdx) for a minimal project with a JSON endpoint.
+- [Pages quickstart](../web-apps/quickstart.mdx) for an Inertia app with a frontend component.

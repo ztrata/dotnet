@@ -1,0 +1,62 @@
+---
+title: Empty quickstart
+description: Create a Ztrata app with the Empty template and return JSON from a file-based route.
+---
+
+Follow [Installation](../start/installation.mdx) to set up .NET and the Ztrata CLI. In this quickstart, you'll create an app and add a `GET /tasks` endpoint.
+
+## Create and run the app
+
+Run these commands from the folder where you keep your projects.
+
+```sh
+ztrata new TasksApi
+cd TasksApi
+dotnet watch
+```
+
+Open `http://localhost:5080` or the URL printed in your terminal. The starter route displays `Hello from Ztrata`. Leave `dotnet watch` running while you add a route.
+
+## Return a list of tasks
+
+Open another terminal in `TasksApi` and generate a route.
+
+```sh
+ztrata make:route Tasks/Index --methods get
+```
+
+Replace the contents of `Routes/Tasks/Index.cs` with the following handler.
+
+```csharp
+using Microsoft.AspNetCore.Http;
+
+namespace TasksApi.Routes.Tasks;
+
+public static class TasksIndex
+{
+    public static IResult Get() => TypedResults.Ok(new[]
+    {
+        new { Id = 1, Title = "Try Ztrata", Completed = false }
+    });
+}
+```
+
+`Routes/Tasks/Index.cs` maps to `/tasks`. `Index.cs` represents the folder's own URL, and the `Get` method handles `GET` requests. `TypedResults.Ok` returns status `200 OK` with a JSON body.
+
+## Check the response
+
+Open `http://localhost:5080/tasks` in your browser, or use curl from a terminal.
+
+```sh
+curl http://localhost:5080/tasks
+```
+
+The response contains one task.
+
+```json
+[
+  { "id": 1, "title": "Try Ztrata", "completed": false }
+]
+```
+
+If `dotnet watch` prompts you after adding the file, accept the restart and retry the request. Press `Ctrl+C` in the server terminal when you're done.
