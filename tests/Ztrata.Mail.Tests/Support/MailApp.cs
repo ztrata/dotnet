@@ -16,7 +16,8 @@ internal sealed class MailApp : IAsyncDisposable, ILoggerProvider, ILogger
         string environment,
         Action<MailOptions>? configure = null,
         Dictionary<string, string?>? settings = null,
-        Action<IServiceCollection>? addServices = null)
+        Action<IServiceCollection>? addServices = null,
+        Action<IServiceCollection>? replaceServices = null)
     {
         Folder = Directory.CreateTempSubdirectory("ztrata-mail-").FullName;
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment, ContentRootPath = Folder });
@@ -25,6 +26,7 @@ internal sealed class MailApp : IAsyncDisposable, ILoggerProvider, ILogger
         builder.WebHost.UseTestServer();
         addServices?.Invoke(builder.Services);
         builder.AddZtrata(options => options.UseMail(configure).UseMail());
+        replaceServices?.Invoke(builder.Services);
         _app = builder.Build();
         _app.UseZtrata();
     }

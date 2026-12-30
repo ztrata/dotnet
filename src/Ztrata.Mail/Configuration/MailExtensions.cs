@@ -17,16 +17,18 @@ public static class MailExtensions
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // Only once, as reading the configuration again would undo what an earlier call has changed in code.
+        // Read configuration once, including when FakeMail() has already installed the test mailer.
         var services = options.Services;
-        if (services.All(static service => service.ServiceType != typeof(IMailer)))
+        if (services.All(static service => service.ServiceType != typeof(MailDelivery))
+            && services.All(static service => service.ServiceType != typeof(IMailer) || service.ImplementationType == typeof(FakeMailer)))
         {
             services.AddOptions<MailOptions>().BindConfiguration("Mail").ValidateOnStart();
             services.AddSingleton<IValidateOptions<MailOptions>, MailOptionsCheck>();
             services.TryAddSingleton<FileTransport>();
             services.TryAddSingleton<SmtpTransport>();
+            services.TryAddSingleton<MailRenderer>();
             services.AddSingleton<MailDelivery>();
-            services.AddSingleton<IMailer, Mailer>();
+            services.TryAddSingleton<IMailer, Mailer>();
             SendQueuedMail.Register(services);
         }
 

@@ -69,4 +69,29 @@ Set the sender and the mail server in the app's configuration, such as `appsetti
 
 Keep the password out of it, such as in the `Mail__Smtp__Password` environment variable.
 
+## Test emails
+
+Use `FakeMail()` in `ConfigureTestServices` to render and record the emails sent by your test app.
+
+```csharp
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Ztrata.Mail;
+
+using var app = new WebApplicationFactory<Program>();
+MailRecorder mail = null!;
+using var factory = app.WithWebHostBuilder(builder =>
+    builder.ConfigureTestServices(services => mail = services.FakeMail()));
+using var client = factory.CreateClient();
+
+// Call a route that sends a welcome email using client.
+var welcome = Assert.Single(mail.Sent);
+Assert.Equal("Welcome, Ada", welcome.Subject);
+Assert.Equal("ada@example.com", Assert.Single(welcome.To).Email);
+```
+
+`mail.Sent` records calls to `SendAsync`. `mail.Queued` records calls to `QueueAsync` as soon as the email renders, without dispatching a job. Each entry includes the rendered HTML and plain text, addresses, attachments, and `MailableType`. Rendering errors still reach the caller.
+
+Each test app keeps its own recordings. The fake needs no SMTP settings. For emails that need a default sender or a base URL, it uses the app's mail settings when available and falls back to `mail@example.test` and `https://example.test`.
+
 See the [full documentation](https://github.com/ztrata/dotnet#mail).
