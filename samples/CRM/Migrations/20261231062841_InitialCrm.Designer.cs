@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CRM.Migrations
 {
-    [DbContext(typeof(CrmDb))]
+    [DbContext(typeof(ApplicationDbContext))]
     [Migration("20261231062841_InitialCrm")]
     partial class InitialCrm
     {

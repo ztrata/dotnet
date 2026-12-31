@@ -9,10 +9,10 @@ public sealed record CompanyDetails([Required, MaxLength(120)] string Name);
 
 public static class CompaniesIndex
 {
-    public static Task<List<Company>> Get(CrmDb db, CancellationToken cancellationToken) =>
+    public static Task<List<Company>> Get(ApplicationDbContext db, CancellationToken cancellationToken) =>
         Company.Query(db).OrderBy(company => company.Id).ToListAsync(cancellationToken);
 
-    public static async Task<IResult> Post(CompanyDetails body, CrmDb db, CancellationToken cancellationToken)
+    public static async Task<IResult> Post(CompanyDetails body, ApplicationDbContext db, CancellationToken cancellationToken)
     {
         var company = new Company { Name = body.Name.Trim() };
         await company.SaveAsync(db, cancellationToken);

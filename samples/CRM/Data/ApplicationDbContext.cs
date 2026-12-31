@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CRM.Data;
 
-public sealed class CrmDb(DbContextOptions<CrmDb> options) : DbContext(options)
+public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
 {
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Contact> Contacts => Set<Contact>();

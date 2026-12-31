@@ -11,10 +11,10 @@ public sealed record ContactDetails(
 
 public static class ContactsIndex
 {
-    public static Task<List<Contact>> Get(Company company, CrmDb db, CancellationToken cancellationToken) =>
+    public static Task<List<Contact>> Get(Company company, ApplicationDbContext db, CancellationToken cancellationToken) =>
         Contact.Query(db).Where(contact => contact.CompanyId == company.Id).OrderBy(contact => contact.Id).ToListAsync(cancellationToken);
 
-    public static async Task<IResult> Post(Company company, ContactDetails body, CrmDb db, CancellationToken cancellationToken)
+    public static async Task<IResult> Post(Company company, ContactDetails body, ApplicationDbContext db, CancellationToken cancellationToken)
     {
         var contact = new Contact { CompanyId = company.Id, Name = body.Name.Trim(), Email = body.Email };
         await contact.SaveAsync(db, cancellationToken);

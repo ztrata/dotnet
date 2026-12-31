@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CRM.Migrations
 {
-    [DbContext(typeof(CrmDb))]
+    [DbContext(typeof(ApplicationDbContext))]
     partial class CrmDbModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
