@@ -188,6 +188,53 @@ public sealed class MakeCommandTests : IDisposable
         Assert.Contains("WelcomeMail", _cli.Read(other));
     }
 
+    [Fact]
+    public async Task Make_Mail_Does_Not_Replace_Files_Added_While_It_Runs()
+    {
+        var results = await Task.WhenAll(_cli.RunAsync("make:mail", "Welcome"), _cli.RunAsync("make:mail", "WelcomeMail"));
+
+        Assert.Single(results, static result => result.ExitCode == 0);
+        var failed = Assert.Single(results, static result => result.ExitCode == 1);
+        Assert.Equal("", failed.Output);
+        Assert.Contains("--force", failed.Error);
+        Assert.Contains("class WelcomeMail", _cli.Read("Mail/WelcomeMail.cs"));
+        Assert.Contains("WelcomeMail Mail", _cli.Read("Emails/WelcomeEmail.razor"));
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--force")]
+    public async Task Make_Mail_Writes_Nothing_If_A_Folder_Is_In_The_Way(params string[] options)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_cli.Folder, "Emails", "WelcomeEmail.razor"));
+
+        var (exitCode, output, error) = await _cli.RunAsync(["make:mail", "Welcome", .. options]);
+        Assert.Equal((1, ""), (exitCode, output));
+        Assert.Contains("Emails/WelcomeEmail.razor is a folder", error);
+        Assert.False(File.Exists(Path.Combine(_cli.Folder, "Mail", "WelcomeMail.cs")));
+
+        folder.Delete();
+        (exitCode, _, _) = await _cli.RunAsync("make:mail", "Welcome");
+        Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
+    public async Task Make_Mail_Undoes_The_First_File_If_The_Second_Fails()
+    {
+        // A file called Emails means that the folder can't be created.
+        await WriteAsync("Emails", "mine");
+
+        var (exitCode, output, error) = await _cli.RunAsync("make:mail", "Welcome");
+        Assert.Equal((1, ""), (exitCode, output));
+        Assert.NotEmpty(error);
+        Assert.False(File.Exists(Path.Combine(_cli.Folder, "Mail", "WelcomeMail.cs")));
+
+        await WriteAsync("Mail/WelcomeMail.cs", "mine");
+        (exitCode, _, _) = await _cli.RunAsync("make:mail", "Welcome", "--force");
+        Assert.Equal(1, exitCode);
+        Assert.Equal("mine", _cli.Read("Mail/WelcomeMail.cs"));
+    }
+
     [Theory]
     [InlineData("User")]
     [InlineData("UserFactory")]
