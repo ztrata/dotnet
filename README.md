@@ -16,6 +16,10 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 - **Modern Frontend & SPA Flexibility:** Pair your backend effortlessly with server-rendered HTML/HTMX, single-process **Inertia.js** (React, Vue, Svelte via Vite), or standalone frontends like **Next.js** with auto-generated TypeScript helpers.
 - **Delightful CLI (`ztrata`):** Scaffold new projects and generate routes, services, and background jobs in seconds with intuitive commands like `ztrata new` and `ztrata make:route`.
 
+## Examples
+
+- [CRM](samples/CRM) keeps track of companies and their contacts. It demonstrates file-based routes, request validation, and related database models with SQLite.
+
 ## Quick Start
 
 In `Program.cs`, your entire application bootstraps in two clean lines:

@@ -29,6 +29,6 @@
     <Project Path="tests/Ztrata.Runtime.Tests/Ztrata.Runtime.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/Kitchen/Kitchen.csproj" />
+    <Project Path="samples/CRM/CRM.csproj" />
   </Folder>
 </Solution>
