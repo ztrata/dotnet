@@ -13,7 +13,7 @@ internal sealed class MakeFactoryCommand : MakeCommand
         : base("make:factory", "Add a factory that makes models with fake data", "name", "The model or class name, such as User or UserFactory", directory) =>
         _directory = directory;
 
-    protected override SourceFile CreateFile(string name, ParseResult result)
+    protected override IReadOnlyList<SourceFile> CreateFiles(string name, ParseResult result)
     {
         if (name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
         {
@@ -25,7 +25,7 @@ internal sealed class MakeFactoryCommand : MakeCommand
             name += Suffix;
         }
 
-        return ClassFile.Create("Factories", name, (@namespace, className) =>
+        return [ClassFile.Create("Factories", name, (@namespace, className) =>
         {
             var model = className[..^Suffix.Length];
             if (model.Length == 0)
@@ -53,6 +53,6 @@ internal sealed class MakeFactoryCommand : MakeCommand
                     };
                 }
                 """;
-        });
+        })];
     }
 }

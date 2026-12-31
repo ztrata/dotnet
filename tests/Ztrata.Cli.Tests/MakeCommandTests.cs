@@ -56,6 +56,10 @@ public sealed class MakeCommandTests : IDisposable
     [InlineData("make:service", "my-service")]
     [InlineData("make:service", "Mailer", "--singleton", "--transient")]
     [InlineData("make:job", "1Job")]
+    [InlineData("make:mail", "../Welcome")]
+    [InlineData("make:mail", "my-mail")]
+    [InlineData("make:mail", "Mail")]
+    [InlineData("make:mail", "Orders/Mail")]
     [InlineData("make:factory", "../User")]
     [InlineData("make:factory", "Factory")]
     [InlineData("new", "../app")]
@@ -103,6 +107,85 @@ public sealed class MakeCommandTests : IDisposable
         var content = _cli.Read("Jobs/SendWelcomeEmail.cs");
         Assert.Contains("namespace my_app.Jobs;", content);
         Assert.Contains("public record SendWelcomeEmail() : IShouldQueue", content);
+    }
+
+    [Theory]
+    [InlineData("Welcome")]
+    [InlineData("welcome")]
+    [InlineData("WelcomeMail")]
+    [InlineData("Mail/WelcomeMail.cs")]
+    public async Task Make_Mail_Creates_A_Mailable_And_Its_Component(string name)
+    {
+        var (exitCode, output, error) = await _cli.RunAsync("make:mail", name);
+
+        Assert.Equal((0, ""), (exitCode, error));
+        Assert.Equal("Created Mail/WelcomeMail.cs\nCreated Emails/WelcomeEmail.razor\n", output.ReplaceLineEndings("\n"));
+        Assert.Equal(
+            """
+            using my_app.Emails;
+            using Ztrata.Mail;
+
+            namespace my_app.Mail;
+
+            public class WelcomeMail(string email) : Mailable
+            {
+                protected override void Build(MailBuilder mail) => mail
+                    .To(email)
+                    .Subject("Welcome")
+                    .View<WelcomeEmail>();
+            }
+
+            """.ReplaceLineEndings("\n"),
+            _cli.Read("Mail/WelcomeMail.cs"));
+        Assert.Equal(
+            """
+            @namespace my_app.Emails
+            @using my_app.Mail
+            @using Ztrata.Mail
+            @layout MailLayout
+
+            <h1>Welcome</h1>
+
+            @code {
+                [Parameter, EditorRequired]
+                public required WelcomeMail Mail { get; set; }
+            }
+
+            """.ReplaceLineEndings("\n"),
+            _cli.Read("Emails/WelcomeEmail.razor"));
+    }
+
+    [Fact]
+    public async Task Make_Mail_Uses_The_Same_Subfolder_For_Both_Files()
+    {
+        var (exitCode, _, _) = await _cli.RunAsync("make:mail", "Orders/OrderShipped");
+
+        Assert.Equal(0, exitCode);
+        var mail = _cli.Read("Mail/Orders/OrderShippedMail.cs");
+        Assert.Contains("using my_app.Emails.Orders;", mail);
+        Assert.Contains("namespace my_app.Mail.Orders;", mail);
+        Assert.Contains(".Subject(\"Order Shipped\")", mail);
+        var component = _cli.Read("Emails/Orders/OrderShippedEmail.razor");
+        Assert.Contains("@namespace my_app.Emails.Orders\n@using my_app.Mail.Orders\n", component);
+    }
+
+    [Theory]
+    [InlineData("Mail/WelcomeMail.cs", "Emails/WelcomeEmail.razor")]
+    [InlineData("Emails/WelcomeEmail.razor", "Mail/WelcomeMail.cs")]
+    public async Task Make_Mail_Writes_Nothing_If_Either_File_Exists(string existing, string other)
+    {
+        await WriteAsync(existing, "mine");
+
+        var (exitCode, output, error) = await _cli.RunAsync("make:mail", "Welcome");
+        Assert.Equal((1, ""), (exitCode, output));
+        Assert.Contains($"{existing} already exists. Use --force", error);
+        Assert.Equal("mine", _cli.Read(existing));
+        Assert.False(File.Exists(Path.Combine(_cli.Folder, other)));
+
+        (exitCode, _, _) = await _cli.RunAsync("make:mail", "Welcome", "--force");
+        Assert.Equal(0, exitCode);
+        Assert.Contains("WelcomeMail", _cli.Read(existing));
+        Assert.Contains("WelcomeMail", _cli.Read(other));
     }
 
     [Theory]

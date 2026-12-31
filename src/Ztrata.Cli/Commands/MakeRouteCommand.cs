@@ -17,6 +17,6 @@ internal sealed class MakeRouteCommand : MakeCommand
         : base("make:route", "Add a route", "path", "The path in the Routes folder, such as \"Users/[Id]\"", directory) =>
         Add(_methods);
 
-    protected override SourceFile CreateFile(string name, ParseResult result) =>
-        RouteFile.Create(name, result.GetRequiredValue(_methods));
+    protected override IReadOnlyList<SourceFile> CreateFiles(string name, ParseResult result) =>
+        [RouteFile.Create(name, result.GetRequiredValue(_methods))];
 }

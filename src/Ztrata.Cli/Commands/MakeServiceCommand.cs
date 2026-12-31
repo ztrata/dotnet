@@ -15,7 +15,7 @@ internal sealed class MakeServiceCommand : MakeCommand
         Add(_transient);
     }
 
-    protected override SourceFile CreateFile(string name, ParseResult result)
+    protected override IReadOnlyList<SourceFile> CreateFiles(string name, ParseResult result)
     {
         var lifetime = (result.GetValue(_singleton), result.GetValue(_transient)) switch
         {
@@ -24,7 +24,7 @@ internal sealed class MakeServiceCommand : MakeCommand
             (_, true) => "Transient",
             _ => "Scoped",
         };
-        return ClassFile.Create("Services", name, (@namespace, className) =>
+        return [ClassFile.Create("Services", name, (@namespace, className) =>
             $$"""
             using Ztrata.DependencyInjection;
 
@@ -34,6 +34,6 @@ internal sealed class MakeServiceCommand : MakeCommand
             public class {{className}}
             {
             }
-            """);
+            """)];
     }
 }
