@@ -20,6 +20,14 @@ internal static class Diagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor InvalidServiceBaseType = new(
+        "ZTR003",
+        "Service base type cannot be registered",
+        "BaseType on '{0}' must name a base class accessible to generated code, with all generic arguments specified",
+        "Ztrata.DependencyInjection",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor NoRouteClass = new(
         "ZTR101",
         "Route file has no route class",

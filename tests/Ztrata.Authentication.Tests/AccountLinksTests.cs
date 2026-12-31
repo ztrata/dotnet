@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Ztrata.DependencyInjection;
 using Ztrata.Mail;
 using Ztrata.Queues;
 
@@ -389,6 +390,17 @@ public sealed class AccountLinksTests
     }
 
     [Fact]
+    public async Task Scoped_Base_Registration_Replaces_Default_Account_Mails()
+    {
+        await using var app = await AuthApp.StartAsync(static options => options.UseAuthentication<Member, Guid>());
+        await app.UseAsync<IServiceProvider>(services =>
+        {
+            Assert.Same(services.GetRequiredService<MemberMails>(), services.GetRequiredService<AccountMails<Member>>());
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
     public async Task Missing_Settings_Are_Explained_During_The_Request()
     {
         await using var withoutMail = await AuthApp.StartAsync();
@@ -429,6 +441,9 @@ public sealed class AccountLinksTests
     {
         public override Mailable ResetPassword(User user, AccountLink link) => new MyResetMail(user, link);
     }
+
+    [Scoped(BaseType = typeof(AccountMails<Member>))]
+    internal sealed class MemberMails : AccountMails<Member>;
 
     private sealed class MyResetMail(User user, AccountLink link) : Mailable
     {
