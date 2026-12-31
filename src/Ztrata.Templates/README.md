@@ -14,6 +14,7 @@ dotnet new install Ztrata.Templates@<version>
 |---|---|
 | `dotnet new empty -n MyApp` | A single route, and nothing else |
 | `dotnet new pages -n MyApp` | [Inertia](https://inertiajs.com) pages in React and TypeScript, built with Vite |
+| `dotnet new pages -n MyApp --auth` | React account pages with SQLite and development email saved to `.ztrata/mail/` |
 
 For pages in another framework, add `--inertia vue` or `--inertia svelte`. Apps with pages need [Node.js](https://nodejs.org) 22.12 or later.
 

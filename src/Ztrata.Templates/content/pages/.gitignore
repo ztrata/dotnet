@@ -2,3 +2,6 @@ bin/
 obj/
 node_modules/
 wwwroot/build/
+app.db
+app.db-*
+.ztrata/mail/

@@ -1261,8 +1261,31 @@ There are two kinds of app:
 |---|---|
 | `ztrata new MyApp` | **Empty:** a single route, and nothing but `AddZtrata` and `UseZtrata`. |
 | `ztrata new MyApp --inertia` | **Pages:** [Inertia pages](#inertia-pages) in React and TypeScript, built with Vite. Add `vue` or `svelte` for another framework. Needs [Node.js](https://nodejs.org) 22.12 or later. |
+| `ztrata new MyApp --inertia --auth` | **Account pages:** React pages for registration, sign-in, password reset, email confirmation, and profile settings. |
 
 They are also available as `dotnet new empty` and `dotnet new pages`, once you run `dotnet new install Ztrata.Templates`.
+
+#### Start an app with account pages
+
+```sh
+ztrata new MyApp --inertia --auth
+cd MyApp
+npm install
+dotnet watch
+```
+
+Open `http://localhost:5080`. The included migration creates the SQLite database on startup in development. Confirmation and password reset emails appear as HTML files in `.ztrata/mail/`. If you change the development URL, update `Mail:BaseUrl` in `appsettings.Development.json` so email links open the right address.
+
+The routes in `Routes/` and pages in `Resources/pages/auth/` are yours to edit. `Ztrata.Authentication` handles passwords, cookies, and account-link tokens. The starter currently supports React. The CLI reports a configuration error if you combine `--auth` with Vue or Svelte.
+
+For deployment, configure `Mail:BaseUrl`, `Mail:From`, and [SMTP](#mail), then [apply the migration](#deploying) before starting the app.
+
+To add the same flow to an existing React/Inertia app:
+
+1. Add `Ztrata.Authentication` and `Ztrata.Data.Migrations`. Add a model that inherits from `Authenticatable<User>` to your existing `DbContext`, or follow the [database setup](#database-models) to add a context.
+2. Add `.UseAuthentication<User>()` and `.UseMail()` to your `AddZtrata` options. Configure mail as above and set the development base URL to match your app.
+3. Copy the account routes and the React pages from a generated starter. Update the C# namespaces and model references to match your app, and add navigation to `/register`, `/login`, and `/profile`.
+4. Create a migration for your context with `ztrata make:migration AddAccounts`, then apply it with `ztrata migrate`. See [Authentication](#authentication) for the underlying APIs.
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 

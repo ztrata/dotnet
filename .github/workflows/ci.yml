@@ -38,3 +38,51 @@ jobs:
         run: dotnet build Ztrata.slnx -c Release "-warnaserror" "-warnnotaserror:NU1901;NU1902;NU1903;NU1904"
       - name: Test
         run: dotnet test --solution Ztrata.slnx -c Release --no-build
+
+  auth-starter:
+    name: Test the React auth starter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Generate the app with the packaged CLI
+        run: |
+          version="0.0.0-ci.$GITHUB_RUN_ID"
+          feed="$RUNNER_TEMP/auth-feed"
+          dotnet pack ./Ztrata.slnx -c Release -o "$feed" -p:Version="$version"
+          cd "$RUNNER_TEMP"
+          export DOTNET_CLI_HOME="$RUNNER_TEMP/auth-cli-home"
+          dotnet tool install Ztrata.Cli --version "$version" --tool-path ./auth-tools --add-source "$feed"
+          dotnet new install "$feed/Ztrata.Templates.$version.nupkg" --debug:custom-hive "$DOTNET_CLI_HOME/.ztrata/templates/$version"
+          ./auth-tools/ztrata new AuthStarter --inertia --auth
+          cd AuthStarter
+          dotnet restore --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet build --no-restore
+      - name: Register, confirm email, sign in, and reset a password
+        working-directory: ${{ runner.temp }}/AuthStarter
+        run: |
+          cp "$GITHUB_WORKSPACE/tests/AuthStarter/account.spec.mjs" .
+          npm install --no-save --no-package-lock @playwright/test
+          npm run typecheck
+          npx playwright install --with-deps chromium
+          dotnet run --no-build > app.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused http://localhost:5080/ > /dev/null; then
+            cat app.log
+            exit 1
+          fi
+          if ! npx playwright test account.spec.mjs; then
+            cat app.log
+            exit 1
+          fi

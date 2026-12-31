@@ -50,4 +50,22 @@ public class RootCommandTests
             Directory.Delete(folder);
         }
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("vue")]
+    [InlineData("svelte")]
+    public async Task New_Auth_Requires_React_Inertia(string? framework)
+    {
+        using var fixture = new CliFixture();
+        string[] arguments = framework is null
+            ? ["new", "MyApp", "--auth"]
+            : ["new", "MyApp", "--inertia", framework, "--auth"];
+
+        var (exitCode, _, error) = await fixture.RunAsync(arguments);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("--auth requires --inertia with React", error);
+        Assert.False(Directory.Exists(Path.Combine(fixture.Folder, "MyApp")));
+    }
 }
