@@ -1,0 +1,59 @@
+---
+title: Pages quickstart
+description: Create a Ztrata web app and pass data from a C# route to a React page through Inertia.
+---
+
+Follow [Installation](../start/installation.mdx) to set up .NET, the Ztrata CLI, Node.js, and npm. This walkthrough uses React, the default frontend for the Pages template.
+
+## Create and run the app
+
+Run these commands from the folder where you keep your projects.
+
+```sh
+ztrata new TasksWeb --inertia
+cd TasksWeb
+npm install
+dotnet watch
+```
+
+Open `http://localhost:5080` or the URL printed in your terminal. The starter page displays `Hello from Ztrata`. Ztrata starts the local Vite development server when needed. Open the ASP.NET Core URL to visit your app.
+
+## Pass a message from C# to React
+
+Open `Routes/Index.cs` and update the `Get` method to send a new message.
+
+```csharp
+public static InertiaResult Get() =>
+    Inertia.Render("home", new { Message = "Your tasks" });
+```
+
+The route handles `GET /`. `Inertia.Render` selects the `home` page and sends `Message` as the `message` prop to the component in `Resources/pages/home.tsx`.
+
+Replace `Resources/pages/home.tsx` with this component to display the message.
+
+```tsx
+import { Head } from '@inertiajs/react'
+
+export default function Home({ message }: { message: string }) {
+  return (
+    <main>
+      <Head title={message} />
+      <h1>{message}</h1>
+      <p>Use this page to keep track of your tasks.</p>
+    </main>
+  )
+}
+```
+
+Reload the app. The page heading and browser tab should both say **Your tasks**. Try changing the C# message again to see how route data reaches the component. Press `Ctrl+C` in the server terminal when you're done.
+
+## Use Vue or Svelte
+
+Choose one of these commands to start a new app with another frontend. Then run `npm install` and `dotnet watch` in the generated project.
+
+```sh
+ztrata new TasksVue --inertia vue
+ztrata new TasksSvelte --inertia svelte
+```
+
+The C# route still renders `home`. The Vue template uses `Resources/pages/home.vue`, and the Svelte template uses `Resources/pages/home.svelte`.
