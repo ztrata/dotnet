@@ -5,34 +5,47 @@ using Microsoft.Extensions.Options;
 
 namespace Ztrata.Authentication;
 
-/// <summary>Limits how often passwords can be tried, whether that is one account from many places or many accounts from one.</summary>
+/// <summary>
+/// Limits how often passwords can be tried and emails asked for, whether that is one account from many places or many accounts from one.
+/// </summary>
 internal sealed class AttemptLimiter(IOptions<AuthOptions> options) : IDisposable
 {
-    private readonly PartitionedRateLimiter<string> _limiter = PartitionedRateLimiter.Create<string, string>(key =>
-        RateLimitPartition.GetSlidingWindowLimiter(key, _ => new()
+    private readonly PartitionedRateLimiter<string> _attempts = Create(() => options.Value.AttemptsPerMinute, TimeSpan.FromMinutes(1));
+    private readonly PartitionedRateLimiter<string> _emails = Create(() => options.Value.EmailsPerHour, TimeSpan.FromHours(1));
+
+    /// <param name="address">Null if it isn't known, such as in tests.</param>
+    /// <param name="email">The normalized email. It counts whether or not there is such a user, as the answer would otherwise tell.</param>
+    public bool TryStart(IPAddress? address, string? email) => TryStart(address) && TryStart(_attempts, GetKey(email));
+
+    /// <summary>The same for sending an email. Each address has a limit of its own, so that nobody's inbox can be flooded.</summary>
+    /// <inheritdoc cref="TryStart(IPAddress?, string?)" path="/param"/>
+    public bool TryStartEmail(IPAddress? address, string? email) => TryStart(address) && TryStart(_emails, GetKey(email));
+
+    public void Dispose()
+    {
+        _attempts.Dispose();
+        _emails.Dispose();
+    }
+
+    private static PartitionedRateLimiter<string> Create(Func<int> getLimit, TimeSpan window) =>
+        PartitionedRateLimiter.Create<string, string>(key => RateLimitPartition.GetSlidingWindowLimiter(key, _ => new()
         {
-            PermitLimit = options.Value.AttemptsPerMinute,
-            Window = TimeSpan.FromMinutes(1),
+            PermitLimit = getLimit(),
+            Window = window,
             SegmentsPerWindow = 6,
             QueueLimit = 0,
         }));
 
-    /// <param name="address">Null if it isn't known, such as in tests.</param>
-    /// <param name="email">The normalized email. It counts whether or not there is such a user, as the answer would otherwise tell.</param>
-    public bool TryStart(IPAddress? address, string? email)
-    {
-        // Longer emails can't have a user, so they aren't worth the memory.
-        var account = email is { Length: <= 256 } ? $"email {email}" : "email";
-        return (address is null || TryStart($"address {GetNetwork(address)}")) && TryStart(account);
-    }
+    // Longer emails can't have a user, so they aren't worth the memory.
+    private static string GetKey(string? email) => email is { Length: <= 256 } ? $"email {email}" : "email";
 
-    public void Dispose() => _limiter.Dispose();
-
-    private bool TryStart(string key)
+    private static bool TryStart(PartitionedRateLimiter<string> limiter, string key)
     {
-        using var lease = _limiter.AttemptAcquire(key);
+        using var lease = limiter.AttemptAcquire(key);
         return lease.IsAcquired;
     }
+
+    private bool TryStart(IPAddress? address) => address is null || TryStart(_attempts, $"address {GetNetwork(address)}");
 
     /// <summary>With IPv6, one person usually has all of the addresses that start with the same 64 bits.</summary>
     private static string GetNetwork(IPAddress address)

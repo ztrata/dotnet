@@ -103,9 +103,9 @@ internal static class ZBootstrapperEmitter
         var add = $"            builder.Services.Add{service.Lifetime}";
         source.Append($"{add}<{service.Implementation}>();\n");
 
-        foreach (var contract in service.Interfaces)
+        foreach (var contract in service.Contracts)
         {
-            // Forwarding to the class means every interface resolves to the same instance.
+            // Resolve through the implementation so aliases share its instance for scoped and singleton services.
             source.Append($"{add}<{contract}>(static provider => provider.GetRequiredService<{service.Implementation}>());\n");
         }
     }

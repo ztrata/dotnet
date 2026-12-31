@@ -42,4 +42,18 @@ And get who is signed in with `[CurrentUser]`:
 public static string Get([CurrentUser] User user) => $"Hello {user.Name}!";
 ```
 
+## Reset passwords and confirm emails
+
+`IAccountLinks<User>` emails the links and handles them. It sends emails with [`Ztrata.Mail`](https://www.nuget.org/packages/Ztrata.Mail), so add `.UseMail()`, and set `Mail:BaseUrl` to the app's address:
+
+```csharp
+await links.SendPasswordResetAsync(body.Email);
+var result = await links.ResetPasswordAsync(body.Token, body.Password);
+
+await links.SendEmailConfirmationAsync(user);
+var result = await links.ConfirmEmailAsync(body.Token);
+```
+
+Put `[RequireConfirmedEmail]` on routes that need a confirmed email. The app makes the pages that the links open, which are `/reset-password` and `/confirm-email` by default. See [how to set them up](https://github.com/ztrata/dotnet#resetting-passwords).
+
 See the [full documentation](https://github.com/ztrata/dotnet#authentication).

@@ -50,13 +50,37 @@ internal static class ServicePipeline
             return new(null, DiagnosticModel.Create(Diagnostics.ServiceCannotBeRegistered, location, type.Name, problem));
         }
 
-        var interfaces = type.AllInterfaces
-            .Where(candidate => !candidate.IsSystemType() && candidate.IsUsable(compilation))
+        var contracts = type.AllInterfaces.Where(candidate => !candidate.IsSystemType() && candidate.IsUsable(compilation));
+        var baseTypeArgument = match.Attributes[0].NamedArguments.FirstOrDefault(static argument => argument.Key == "BaseType").Value;
+        if (baseTypeArgument.Value is { } baseType)
+        {
+            if (baseType is not INamedTypeSymbol contract || !IsBaseType(type, contract) || !contract.IsUsable(compilation))
+            {
+                return new(null, DiagnosticModel.Create(Diagnostics.InvalidServiceBaseType, location, type.Name));
+            }
+
+            contracts = contracts.Append(contract);
+        }
+
+        var names = contracts
             .Select(static candidate => candidate.ToFullName())
             .OrderBy(static name => name, StringComparer.Ordinal)
             .ToArray();
 
-        return new(new(lifetime, type.ToFullName(), new(interfaces)), null);
+        return new(new(lifetime, type.ToFullName(), new(names)), null);
+    }
+
+    private static bool IsBaseType(INamedTypeSymbol type, INamedTypeSymbol contract)
+    {
+        for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(parent, contract))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether the class is registered by <c>AddZtrata()</c>.</summary>

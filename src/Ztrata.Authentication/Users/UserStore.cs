@@ -30,7 +30,7 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
         {
             // Otherwise, whatever is saved next in this context would try to add the user again.
             _db.Entry(user).State = EntityState.Detached;
-            if (await IsTakenAsync(user, cancellationToken))
+            if (await IsTakenAsync(user, user.NormalizedEmail, cancellationToken))
             {
                 return IdentityResult.Failed(errors.DuplicateEmail(user.Email));
             }
@@ -61,7 +61,7 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
         }
         catch (DbUpdateException) when (entry.Property(static user => user.NormalizedEmail).IsModified)
         {
-            if (await IsTakenAsync(user, cancellationToken))
+            if (await IsTakenAsync(user, user.NormalizedEmail, cancellationToken))
             {
                 return IdentityResult.Failed(errors.DuplicateEmail(user.Email));
             }
@@ -93,10 +93,11 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
         FindByEmailAsync(normalizedUserName, cancellationToken);
 
     /// <summary>Also looks at users that queries leave out, such as soft-deleted ones, as the database does so too.</summary>
-    public async Task<bool> IsTakenAsync(TUser user, CancellationToken cancellationToken)
+    public async Task<bool> IsTakenAsync(TUser user, string? normalizedEmail, CancellationToken cancellationToken)
     {
-        var (id, email) = (user.Id, user.NormalizedEmail);
-        return await Users.IgnoreQueryFilters().AsNoTracking().AnyAsync(other => other.NormalizedEmail == email && !other.Id.Equals(id), cancellationToken);
+        var id = user.Id;
+        return await Users.IgnoreQueryFilters().AsNoTracking().AnyAsync(
+            other => other.NormalizedEmail == normalizedEmail && !other.Id.Equals(id), cancellationToken);
     }
 
     public Task<string> GetUserIdAsync(TUser user, CancellationToken cancellationToken) => Task.FromResult(UserKey<TKey>.Write(user.Id));

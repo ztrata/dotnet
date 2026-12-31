@@ -4,6 +4,7 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 ZTR001 | Ztrata.DependencyInjection | Error | Service cannot be registered
 ZTR002 | Ztrata.DependencyInjection | Error | Service has more than one lifetime
+ZTR003 | Ztrata.DependencyInjection | Error | Service base type cannot be registered
 ZTR101 | Ztrata.Routing | Error | Route file has no route class
 ZTR102 | Ztrata.Routing | Error | Route file has more than one route class
 ZTR103 | Ztrata.Routing | Error | Route file path is not a valid URL

@@ -1,6 +1,9 @@
 namespace Ztrata.Authentication;
 
-/// <summary>Registers users, and signs them in and out. For anything else, such as resetting a password, use Identity's <c>UserManager</c>.</summary>
+/// <summary>
+/// Registers users, and signs them in and out. To reset passwords and confirm emails, use <see cref="IAccountLinks{TUser}"/>. For
+/// anything else, use Identity's <c>UserManager</c>.
+/// </summary>
 /// <typeparam name="TUser">The model of a user.</typeparam>
 public interface IAuthenticator<TUser>
     where TUser : class

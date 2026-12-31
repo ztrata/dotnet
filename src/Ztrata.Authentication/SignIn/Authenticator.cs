@@ -89,12 +89,7 @@ internal sealed partial class Authenticator<TUser>(
         var result = await users.ChangePasswordAsync(user, currentPassword, newPassword);
         if (result.Succeeded && accessor.HttpContext is { } context)
         {
-            // The old cookie no longer works. The new one is remembered if that one was.
-            var current = await context.AuthenticateAsync(AuthCookie.Scheme);
-            if (current.Succeeded && users.GetUserId(current.Principal) == await users.GetUserIdAsync(user))
-            {
-                await SignInAsync(user, current.Properties.IsPersistent);
-            }
+            await AuthCookie.RefreshAsync(context, users, this, user);
         }
 
         return AuthResult.From(result, "NewPassword");

@@ -36,6 +36,44 @@ public class ServiceTests
         """));
 
     [Theory]
+    [InlineData("Scoped")]
+    [InlineData("Singleton")]
+    [InlineData("Transient")]
+    public void Registers_An_Explicit_Closed_Generic_Base_Class(string lifetime)
+    {
+        var result = GeneratorHarness.Run($$"""
+            namespace App;
+
+            public class Mail<T>;
+            public class CustomerMail : Mail<string>;
+            [{{lifetime}}(BaseType = typeof(Mail<string>))] public class WelcomeMail : CustomerMail;
+            """).GetRunResult();
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedTrees).ToString();
+        Assert.Contains($"Add{lifetime}<global::App.WelcomeMail>()", source);
+        Assert.Contains($"Add{lifetime}<global::App.Mail<string>>(static provider => provider.GetRequiredService<global::App.WelcomeMail>())", source);
+        Assert.DoesNotContain("Add" + lifetime + "<global::App.CustomerMail>", source);
+    }
+
+    [Theory]
+    [InlineData("Mail<>")]
+    [InlineData("Mail<int>")]
+    [InlineData("WelcomeMail")]
+    [InlineData("IDisposable")]
+    public void Reports_Invalid_Base_Class_Registrations(string baseType)
+    {
+        var result = GeneratorHarness.Run($$"""
+            public class Mail<T>;
+            [Scoped(BaseType = typeof({{baseType}}))] public class WelcomeMail : Mail<string>;
+            """).GetRunResult();
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("ZTR003", diagnostic.Id);
+        Assert.DoesNotContain("AddScoped<global::WelcomeMail>", Assert.Single(result.GeneratedTrees).ToString());
+    }
+
+    [Theory]
     [InlineData("[Scoped] public static class Service;", "ZTR001", "static")]
     [InlineData("[Scoped] public abstract class Service;", "ZTR001", "abstract")]
     [InlineData("[Scoped] public class Service<T>;", "ZTR001", "generic")]
