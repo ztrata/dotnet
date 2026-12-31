@@ -19,6 +19,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 ## Examples
 
 - [CRM](samples/CRM) keeps track of companies and their contacts. It demonstrates file-based routes, request validation, and related database models with SQLite.
+- [HRM](samples/HRM) is an employee directory built with the React/Inertia pages template. It demonstrates account pages, email confirmation, and data scoped to the signed-in account.
 
 ## Quick Start
 

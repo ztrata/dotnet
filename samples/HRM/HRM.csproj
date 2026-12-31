@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ztrata\Ztrata.csproj" />
+    <ProjectReference Include="..\..\src\Ztrata.Inertia\Ztrata.Inertia.csproj" />
+    <ProjectReference Include="..\..\src\Ztrata.Authentication\Ztrata.Authentication.csproj" />
+    <ProjectReference Include="..\..\src\Ztrata.Data.Migrations\Ztrata.Data.Migrations.csproj" />
+    <ProjectReference Include="..\..\src\Ztrata.Generator\Ztrata.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="package*.json;tsconfig*.json" />
+  </ItemGroup>
+</Project>

@@ -30,5 +30,6 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/CRM/CRM.csproj" />
+    <Project Path="samples/HRM/HRM.csproj" />
   </Folder>
 </Solution>
