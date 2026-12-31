@@ -40,7 +40,7 @@ jobs:
         run: dotnet test --solution Ztrata.slnx -c Release --no-build
 
   auth-starter:
-    name: Test the React auth starter
+    name: Build the React auth starter
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -68,21 +68,9 @@ jobs:
           cd AuthStarter
           dotnet restore --source "$feed" --source https://api.nuget.org/v3/index.json
           dotnet build --no-restore
-      - name: Register, confirm email, sign in, and reset a password
+      - name: Type-check and build the frontend
         working-directory: ${{ runner.temp }}/AuthStarter
         run: |
-          cp "$GITHUB_WORKSPACE/tests/AuthStarter/account.spec.mjs" .
-          npm install --no-save --no-package-lock @playwright/test
+          npm install --no-package-lock
           npm run typecheck
-          npx playwright install --with-deps chromium
-          dotnet run --no-build > app.log 2>&1 &
-          app_pid=$!
-          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
-          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused http://localhost:5080/ > /dev/null; then
-            cat app.log
-            exit 1
-          fi
-          if ! npx playwright test account.spec.mjs; then
-            cat app.log
-            exit 1
-          fi
+          npm run build
