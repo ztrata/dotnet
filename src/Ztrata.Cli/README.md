@@ -1,6 +1,6 @@
 # Ztrata.Cli
 
-The command-line tool for [Ztrata](https://www.nuget.org/packages/Ztrata), a web framework built on ASP.NET Core. It creates apps, and adds routes, services and jobs to them.
+The command-line tool for [Ztrata](https://www.nuget.org/packages/Ztrata), a web framework built on ASP.NET Core. It creates apps, and adds routes, services, jobs and emails to them.
 
 ## Install
 
@@ -33,10 +33,11 @@ Run these from anywhere inside the app's folder:
 ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
+ztrata make:mail Welcome                             # Mail/WelcomeMail.cs and Emails/WelcomeEmail.razor
 ztrata make:factory User                             # Factories/UserFactory.cs
 ```
 
-Routes handle `GET` unless you pass `--methods`. Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`.
+Routes handle `GET` unless you pass `--methods`. Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:mail` needs the [`Ztrata.Mail`](https://www.nuget.org/packages/Ztrata.Mail) package.
 
 ## Migrate the database
 

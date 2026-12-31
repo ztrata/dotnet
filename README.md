@@ -1060,10 +1060,10 @@ By default, jobs run one at a time, so a slow mail server holds up the others. R
 
 ### Emails as Components
 
-To send HTML, write the email as a Razor component. Values in it are escaped, and it can use other components:
+To send HTML, write the email as a Razor component. Values in it are escaped, and it can use other components. `ztrata make:mail Welcome` creates both files to start from:
 
 ```csharp
-// Emails/WelcomeMail.cs
+// Mail/WelcomeMail.cs
 using Ztrata.Mail;
 
 public class WelcomeMail(User user) : Mailable
@@ -1245,6 +1245,7 @@ cd MyApp
 ztrata make:route "Users/[Id]" --methods get,delete  # Routes/Users/[Id].cs
 ztrata make:service UserRepository                   # Services/UserRepository.cs
 ztrata make:job SendWelcomeEmail                     # Jobs/SendWelcomeEmail.cs
+ztrata make:mail Welcome                             # Mail/WelcomeMail.cs and Emails/WelcomeEmail.razor
 ztrata make:factory User                             # Factories/UserFactory.cs
 ztrata make:migration AddPosts                       # Migrations/<date>_AddPosts.cs
 ztrata db:seed                                       # Runs your seeders
@@ -1265,6 +1266,6 @@ They are also available as `dotnet new empty` and `dotnet new pages`, once you r
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.
 
-Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the `migrate` commands need [`Ztrata.Data.Migrations`](#migrations). `make:migration` needs [`dotnet ef`](#migrations).
+Services are scoped unless you pass `--singleton` or `--transient`. Existing files are left alone unless you pass `--force`. `make:mail` needs the [`Ztrata.Mail`](#mail) package. `make:factory` and `db:seed` need the [`Ztrata.Data.Seeding`](#factories-and-seeders) package, and the `migrate` commands need [`Ztrata.Data.Migrations`](#migrations). `make:migration` needs [`dotnet ef`](#migrations).
 
 **Ztrata** removes the ceremony from building modern .NET web applications—letting you focus on shipping features while keeping compile-time safety and blazing performance.
