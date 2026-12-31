@@ -3,8 +3,8 @@ using Ztrata.Mail;
 namespace Ztrata.Authentication;
 
 /// <summary>
-/// The emails about a user's account. To replace some of them, inherit from this, and register the class as a scoped
-/// <c>AccountMails&lt;User&gt;</c> after <c>AddZtrata</c>.
+/// The emails about a user's account. To replace some of them, inherit from this and mark the derived class with
+/// <c>[Scoped(BaseType = typeof(AccountMails&lt;User&gt;))]</c>, or register it as a scoped <c>AccountMails&lt;User&gt;</c> after <c>AddZtrata</c>.
 /// </summary>
 /// <typeparam name="TUser">The model of a user.</typeparam>
 public class AccountMails<TUser>

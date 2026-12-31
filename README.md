@@ -70,6 +70,8 @@ public class UserRepository : IUserRepository
 }
 ```
 
+To resolve a service by one of its base classes, name that class with `BaseType` on `[Scoped]`, `[Singleton]`, or `[Transient]`.
+
 ### Validation
 
 Add .NET's [validation attributes](https://learn.microsoft.com/dotnet/api/system.componentmodel.dataannotations) to a request body, or to a route or query parameter. They are checked before your handler runs:
@@ -745,6 +747,9 @@ Don't set `user.Email` yourself for this, as nothing would be confirmed or sent.
 There are defaults for all of these emails. To replace some of them, inherit from `AccountMails<User>`:
 
 ```csharp
+using Ztrata.DependencyInjection;
+
+[Scoped(BaseType = typeof(AccountMails<User>))]
 public class MyAccountMails : AccountMails<User>
 {
     public override Mailable ResetPassword(User user, AccountLink link) => new ResetMail(user, link);
@@ -757,12 +762,6 @@ public class ResetMail(User user, AccountLink link) : Mailable
         .Subject("Choose a new password")
         .Text($"Hello {user.Name}! Choose a new password: {link.Url}");
 }
-```
-
-Register it after `AddZtrata`:
-
-```csharp
-builder.Services.AddScoped<AccountMails<User>, MyAccountMails>();
 ```
 
 The others are `ConfirmEmail` and `EmailChanging`. Send a link to `link.Email`, and not to `user.Email`, which can still be the old one.

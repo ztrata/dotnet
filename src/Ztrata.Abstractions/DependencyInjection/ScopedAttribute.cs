@@ -5,4 +5,8 @@ namespace Ztrata.DependencyInjection;
 /// It can be resolved as itself or as any non-<c>System</c> interface it implements.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class ScopedAttribute : Attribute;
+public sealed class ScopedAttribute : Attribute
+{
+    /// <summary>An optional base class to register with the same lifetime.</summary>
+    public Type? BaseType { get; set; }
+}
