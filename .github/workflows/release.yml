@@ -34,9 +34,19 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
 
   # The rest only runs once a release PR has been merged.
+  test:
+    name: Test
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}
+
   pack:
     name: Pack
-    needs: release-please
+    needs: [release-please, test]
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -47,15 +57,9 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
+      - uses: ./.github/actions/setup
       - name: Build
         run: dotnet build Ztrata.slnx -c Release "-warnaserror" "-warnnotaserror:NU1901;NU1902;NU1903;NU1904"
-      - name: Test
-        run: dotnet test --solution Ztrata.slnx -c Release --no-build
       - name: Pack
         run: dotnet pack Ztrata.slnx -c Release --no-build -o artifacts
       - name: Check package versions
