@@ -19,6 +19,33 @@ public sealed class StoredQueueTests : QueueServerTest
     }
 
     [Fact]
+    public async Task Server_That_Runs_No_Jobs_Still_Finds_Out_When_They_Finish()
+    {
+        var web = await StartAsync(configure: static queue => queue.RunJobs = false);
+        var tracking = TrackAsync(web, new WriteEntry("a"));
+        var worker = await StartAsync();
+
+        Assert.Equal("a", await worker.NextAsync(Token));
+        while (!tracking.IsCompleted)
+        {
+            Clock.Advance(CheckInterval);
+            await Task.Delay(10, Token);
+        }
+
+        Assert.Equal(JobOutcome.FinishedElsewhere, await tracking);
+        Assert.Empty(web.Log.TakeAll());
+    }
+
+    [Fact]
+    public async Task Jobs_In_Memory_Have_To_Run_On_The_Same_Server()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartAsync(stored: false, configure: static queue => queue.RunJobs = false));
+
+        Assert.Contains("RunJobs", exception.Message);
+    }
+
+    [Fact]
     public async Task Stopping_Leaves_Stored_Jobs_And_Retries_In_The_Queue()
     {
         var first = await StartAsync();

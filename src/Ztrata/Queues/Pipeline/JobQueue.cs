@@ -8,23 +8,43 @@ internal sealed class JobQueue(
     JobCatalog jobs,
     IEnumerable<IJobMiddleware> middleware,
     JobTracker tracker,
-    QueueMonitor monitor) : IQueue, ITrackedQueue
+    QueueMonitor monitor) : IQueue, IJobDispatcher, ITrackedQueue
 {
     private readonly IJobMiddleware[] _middleware = [.. middleware];
 
     public Task EnqueueAsync(IShouldQueue job, CancellationToken cancellationToken = default) =>
-        DispatchAsync(job, TimeSpan.Zero, finished: null, cancellationToken);
+        EnqueueAsync(job, TimeSpan.Zero, cancellationToken);
 
     public Task EnqueueAsync(IShouldQueue job, TimeSpan delay, CancellationToken cancellationToken = default) =>
-        DispatchAsync(job, delay, finished: null, cancellationToken);
+        DispatchAsync(job, delay, message => driver.EnqueueAsync(message, delay, cancellationToken), cancellationToken);
 
-    public Task EnqueueAsync(IShouldQueue job, Action<JobOutcome> finished, CancellationToken cancellationToken = default)
+    public async Task EnqueueAsync(IShouldQueue job, Action<JobOutcome> finished, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(finished);
-        return DispatchAsync(job, TimeSpan.Zero, finished, cancellationToken);
+        var id = await DispatchAsync(job, TimeSpan.Zero, message => StoreTrackedAsync(message, finished, cancellationToken), cancellationToken);
+
+        // The job is stored by now, so an error in the callback must not look like it wasn't.
+        tracker.Report(tracker.SetStored(id), JobOutcome.Interrupted);
     }
 
-    private async Task DispatchAsync(IShouldQueue job, TimeSpan delay, Action<JobOutcome>? finished, CancellationToken cancellationToken)
+    public void Dispatch(IShouldQueue job, TimeSpan delay, Action<JobMessage> store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        // Nothing in here waits, so the task has already completed.
+        DispatchAsync(
+            job,
+            delay,
+            message =>
+            {
+                store(message);
+                return Task.CompletedTask;
+            },
+            CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Returns the ID of the job.</summary>
+    private async Task<string> DispatchAsync(IShouldQueue job, TimeSpan delay, Func<JobMessage, Task> store, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(job);
@@ -37,7 +57,7 @@ internal sealed class JobQueue(
         {
             try
             {
-                await StoreAsync(new(id, handler.Name, job, CreateDetails(job)), delay, finished, cancellationToken);
+                await store(new(id, handler.Name, job, CreateDetails(job)));
             }
             catch (Exception exception)
             {
@@ -48,27 +68,16 @@ internal sealed class JobQueue(
         }
 
         monitor.RecordDispatch(handler.Name);
-
-        if (finished is not null)
-        {
-            // The job is stored by now, so an error in the callback must not look like it wasn't.
-            tracker.Report(tracker.SetStored(id), JobOutcome.Interrupted);
-        }
+        return id;
     }
 
-    private async Task StoreAsync(JobMessage message, TimeSpan delay, Action<JobOutcome>? finished, CancellationToken cancellationToken)
+    private async Task StoreTrackedAsync(JobMessage message, Action<JobOutcome> finished, CancellationToken cancellationToken)
     {
-        if (finished is null)
-        {
-            await driver.EnqueueAsync(message, delay, cancellationToken);
-            return;
-        }
-
         // Tracking starts first, because the job could finish before EnqueueAsync returns.
         tracker.Add(message.Id, finished);
         try
         {
-            await driver.EnqueueAsync(message, delay, cancellationToken);
+            await driver.EnqueueAsync(message, TimeSpan.Zero, cancellationToken);
         }
         catch
         {

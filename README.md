@@ -189,7 +189,7 @@ await new SendReminder(user.Id).DispatchAsync(queue, delay: TimeSpan.FromMinutes
 
 It runs once the delay has passed, or later if the queue is busy. Other jobs keep running in the meantime. With `[Retry]`, the delays between attempts start after the first one.
 
-**Delayed jobs in memory are lost when the app stops**, even on a normal shutdown. Those that aren't due by then are dropped instead of run early, and the number is logged. If they have to survive a restart or a deployment, use a [driver that stores jobs](#storing-jobs-elsewhere).
+**Delayed jobs in memory are lost when the app stops**, even on a normal shutdown. Those that aren't due by then are dropped instead of run early, and the number is logged. If they have to survive a restart or a deployment, [store them in the database](#storing-jobs-in-the-database).
 
 The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
 
@@ -211,9 +211,52 @@ public async Task FailedAsync(Exception exception, IAlerts alerts, CancellationT
 
 It is not called for jobs that are cancelled or lost because the app shut down.
 
+#### Storing Jobs in the Database
+
+To keep jobs when the app crashes or restarts, or to share them between servers, add the `Ztrata.Queues.Database` package. It stores them through one of your app's [contexts](#database-models), in SQLite, PostgreSQL or SQL Server:
+
+```csharp
+using Ztrata.Queues;
+
+builder.AddZtrata(options => options
+    .UseData<AppDb>(db => db.UseSqlite("Data Source=app.db"))
+    .UseQueue()
+    .WithDatabase<AppDb>());
+```
+
+This adds the tables `QueuedJobs` and `FailedJobs` to the context. Create them with a [migration](#migrations), such as `ztrata make:migration AddQueue`.
+
+`DispatchAsync` stores a job straight away, whatever happens to your other changes. To save both or neither, add the job to the context instead. It is queued when the changes are saved or, in a transaction, once that is committed. If it is rolled back, the job never runs:
+
+```csharp
+db.Orders.Add(order);
+db.AddJob(new NotifyWarehouse(order.Number));
+await db.SaveChangesAsync();
+```
+
+`AddJob` takes a `delay` as well, counted from when you call it.
+
+Servers that use the same database share its jobs. To keep slow work away from your web servers, turn off their workers, and run the same app elsewhere with them on:
+
+```csharp
+options.UseQueue(queue => queue.RunJobs = false)
+```
+
+A server starts the jobs that it dispatched itself straight away. It checks for those of others every 5 seconds, or as often as you set in `PollInterval`. Servers use their own clocks to tell when a job is due, so keep those in sync.
+
+Jobs that failed for good move to `FailedJobs`, with their data, exception, number of attempts and time. **These can hold private data**, such as the links in an email, so protect the table as you would the rest of your data. They are kept forever unless you set a limit:
+
+```csharp
+.WithDatabase<AppDb>(queue => queue.KeepFailedJobsFor = TimeSpan.FromDays(30))
+```
+
+In SQL Server, turn on `READ_COMMITTED_SNAPSHOT` unless EF Core created the database, which does so itself. Without it, the queue waits for any open transaction that has added a job.
+
+What the next section says about drivers that store jobs is also true for this one.
+
 #### Storing Jobs Elsewhere
 
-Jobs are kept in memory unless you register another `IQueueDriver`, which can store them so that they survive a crash or are shared between servers:
+To store jobs in another way, register your own `IQueueDriver`:
 
 ```csharp
 builder.Services.AddSingleton<IQueueDriver, MyDriver>();
@@ -556,7 +599,7 @@ ztrata db:seed             # Every seeder
 ztrata db:seed PostSeeder  # Only this one
 ```
 
-This builds your app and runs its `Program.cs`, but seeds the database instead of starting the server. The tables must already exist, such as from [`ztrata migrate`](#migrations), and jobs that a seeder dispatches are not run. Seeders add to what is there, so running them twice adds everything twice. If one fails, what was saved before it stays.
+This builds your app and runs its `Program.cs`, but seeds the database instead of starting the server. The tables must already exist, such as from [`ztrata migrate`](#migrations), and jobs that a seeder dispatches are not run, unless they are [stored](#storing-jobs-in-the-database) for the app to run later. Seeders add to what is there, so running them twice adds everything twice. If one fails, what was saved before it stays.
 
 If your project has more than one target framework, choose one with `--framework net10.0`.
 
@@ -1157,7 +1200,7 @@ Before you queue an email, keep in mind:
 
 - **Every server that shares the queue must be able to send it.** One that runs an older version, or doesn't call `UseMail()`, marks the email as failed, and it isn't sent. Deploy this version of `Ztrata.Mail` to all of them first, and start to use `QueueAsync` in a later deployment.
 - **A retry can send an email twice.** This happens if the connection drops after the server accepted the email, but before it could say so. Every attempt has the same `Message-ID`, which some mail servers and apps use to hide the second one.
-- **The queue holds the whole email**, including private links such as those that reset a password. With a [driver that stores jobs](#storing-jobs-elsewhere), protect that storage as you would the emails. Drivers also keep emails that failed.
+- **The queue holds the whole email**, including private links such as those that reset a password. If you [store jobs](#storing-jobs-in-the-database), protect that storage as you would the emails. Drivers also keep emails that failed.
 - **Large attachments may not fit in every queue.** They are stored as part of the email, and take up a third more space as JSON. Consider a link to the file instead.
 - **Emails that are slow to render still hold up the request.** Send those with `SendAsync` from a [job](#background-jobs) of your own.
 
