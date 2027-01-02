@@ -43,6 +43,7 @@ internal sealed partial class QueueWorker(
 
     /// <summary>
     /// Lets running jobs finish. Jobs in memory would be lost, so those also get to run, and those waiting for a retry get one last attempt.
+    /// Delayed jobs in memory that aren't due are dropped, because running them too soon could be worse.
     /// If the host's shutdown timeout runs out first, running jobs are cancelled.
     /// </summary>
     public override async Task StopAsync(CancellationToken cancellationToken)
@@ -56,9 +57,18 @@ internal sealed partial class QueueWorker(
         // This is what cancels the token passed to jobs.
         await base.StopAsync(cancellationToken);
 
-        if (_memory?.Count is > 0 and var lost)
+        if (_memory is not null)
         {
-            LogLost(lost);
+            var (waiting, delayed) = _memory.CountRemaining();
+            if (waiting > 0)
+            {
+                LogLost(waiting);
+            }
+
+            if (delayed > 0)
+            {
+                LogDelayedLost(delayed);
+            }
         }
 
         CloseTracker();
@@ -108,7 +118,7 @@ internal sealed partial class QueueWorker(
         await checking;
     }
 
-    /// <summary>Runs everything that is left in memory, without waiting for retries to be due.</summary>
+    /// <summary>Runs everything that is left in memory, without waiting for retries to be due. Delayed jobs only run if they are.</summary>
     private async Task DrainAsync(InMemoryDriver memory, CancellationToken cancellationToken)
     {
         while (true)
@@ -501,4 +511,7 @@ internal sealed partial class QueueWorker(
 
     [LoggerMessage(14, LogLevel.Error, "The check for whether job {Job} can be retried threw an exception, so it counts as one that can.")]
     private partial void LogRetryCheckThrew(Exception exception, Type job);
+
+    [LoggerMessage(15, LogLevel.Warning, "The app shut down before {Count} delayed jobs were due, so they were dropped.")]
+    private partial void LogDelayedLost(int count);
 }

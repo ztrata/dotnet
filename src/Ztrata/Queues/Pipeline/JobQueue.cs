@@ -13,18 +13,22 @@ internal sealed class JobQueue(
     private readonly IJobMiddleware[] _middleware = [.. middleware];
 
     public Task EnqueueAsync(IShouldQueue job, CancellationToken cancellationToken = default) =>
-        DispatchAsync(job, finished: null, cancellationToken);
+        DispatchAsync(job, TimeSpan.Zero, finished: null, cancellationToken);
+
+    public Task EnqueueAsync(IShouldQueue job, TimeSpan delay, CancellationToken cancellationToken = default) =>
+        DispatchAsync(job, delay, finished: null, cancellationToken);
 
     public Task EnqueueAsync(IShouldQueue job, Action<JobOutcome> finished, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(finished);
-        return DispatchAsync(job, finished, cancellationToken);
+        return DispatchAsync(job, TimeSpan.Zero, finished, cancellationToken);
     }
 
-    private async Task DispatchAsync(IShouldQueue job, Action<JobOutcome>? finished, CancellationToken cancellationToken)
+    private async Task DispatchAsync(IShouldQueue job, TimeSpan delay, Action<JobOutcome>? finished, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(job);
+        ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
         var handler = jobs.Find(job.GetType()) ?? throw new InvalidOperationException(
             $"'{job.GetType()}' is not a registered job. Jobs must be declared in the project that calls AddZtrata().");
 
@@ -33,7 +37,7 @@ internal sealed class JobQueue(
         {
             try
             {
-                await StoreAsync(new(id, handler.Name, job, CreateDetails(job)), finished, cancellationToken);
+                await StoreAsync(new(id, handler.Name, job, CreateDetails(job)), delay, finished, cancellationToken);
             }
             catch (Exception exception)
             {
@@ -52,11 +56,11 @@ internal sealed class JobQueue(
         }
     }
 
-    private async Task StoreAsync(JobMessage message, Action<JobOutcome>? finished, CancellationToken cancellationToken)
+    private async Task StoreAsync(JobMessage message, TimeSpan delay, Action<JobOutcome>? finished, CancellationToken cancellationToken)
     {
         if (finished is null)
         {
-            await driver.EnqueueAsync(message, cancellationToken);
+            await driver.EnqueueAsync(message, delay, cancellationToken);
             return;
         }
 
@@ -64,7 +68,7 @@ internal sealed class JobQueue(
         tracker.Add(message.Id, finished);
         try
         {
-            await driver.EnqueueAsync(message, cancellationToken);
+            await driver.EnqueueAsync(message, delay, cancellationToken);
         }
         catch
         {

@@ -4,13 +4,13 @@ namespace Ztrata.Queues;
 
 /// <summary>
 /// Jobs ordered by when they are due. Unlike a <see cref="PriorityQueue{TElement, TPriority}"/>, it can count those that are due
-/// without visiting each of them, so that metrics don't hold up the queue when many retries become due at once.
+/// without visiting each of them, so that metrics don't hold up the queue when many jobs become due at once.
 /// </summary>
 /// <remarks>
 /// This is a treap: a binary search tree that random priorities keep balanced. Each node knows the size of its subtree.
 /// Every operation takes logarithmic time. It isn't safe to use from several threads at once.
 /// </remarks>
-internal sealed class RetryQueue
+internal sealed class ScheduledJobs
 {
     private Node? _root;
 

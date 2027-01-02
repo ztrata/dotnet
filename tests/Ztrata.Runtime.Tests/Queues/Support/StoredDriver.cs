@@ -23,14 +23,14 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
     /// <summary>Runs before waiting jobs are counted.</summary>
     public Func<Task>? ReadingBacklog { get; set; }
 
-    public async Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
+    public async Task EnqueueAsync(JobMessage job, TimeSpan delay, CancellationToken cancellationToken)
     {
         if (Storing is { } storing)
         {
             await storing();
         }
 
-        var row = new JobStore.Row { Id = job.Id, Name = job.Name, Data = job.Data, Details = new(job.Details), AvailableAt = store.Now };
+        var row = new JobStore.Row { Id = job.Id, Name = job.Name, Data = job.Data, Details = new(job.Details), AvailableAt = store.Now + delay };
         lock (store.Lock)
         {
             store.Rows.Add(row);

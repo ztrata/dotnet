@@ -17,7 +17,7 @@ internal sealed class StoredQueue : IQueueDriver
     /// <summary>Completes once a job has succeeded, or with its error once it has failed for good.</summary>
     public Task<Exception?> FinishedAsync => _finished.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-    public Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
+    public Task EnqueueAsync(JobMessage job, TimeSpan delay, CancellationToken cancellationToken)
     {
         Stored.Enqueue(Copy(job, job.Attempt));
         _jobs.Writer.TryWrite(Copy(job, job.Attempt));

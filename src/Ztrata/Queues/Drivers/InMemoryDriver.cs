@@ -6,11 +6,17 @@ namespace Ztrata.Queues;
 /// </summary>
 internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
 {
+    /// <summary>Timers can't wait much longer than a month, so longer waits are split up.</summary>
+    private const long MaxWait = 24 * 60 * 60 * 1000;
+
     private readonly Lock _lock = new();
     private readonly Queue<DueJob> _jobs = new();
 
-    /// <summary>Failed jobs that may not be due yet, ordered by when they are according to <see cref="Milliseconds"/>.</summary>
-    private readonly RetryQueue _retries = new();
+    /// <summary>Jobs dispatched with a delay that were never tried, ordered by when they are due according to <see cref="Milliseconds"/>.</summary>
+    private readonly ScheduledJobs _delayed = new();
+
+    /// <summary>Failed jobs that may not be due yet, in the same order. Unlike delayed jobs, these still run on shutdown.</summary>
+    private readonly ScheduledJobs _retries = new();
 
     /// <summary>The token of the claim for each job, or null if it is waiting.</summary>
     private readonly Dictionary<string, string?> _pending = [];
@@ -21,19 +27,17 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
     /// <summary>Only good for comparing, and not affected by changes to the date or time.</summary>
     private long Milliseconds => (long)clock.GetElapsedTime(0).TotalMilliseconds;
 
-    /// <summary>How many jobs are waiting, including for a retry.</summary>
-    public int Count
+    /// <summary>How many jobs have not run: those that could have, including retries, and those whose delay isn't over.</summary>
+    public (int Waiting, int Delayed) CountRemaining()
     {
-        get
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                return _jobs.Count + _retries.Count;
-            }
+            var due = _delayed.CountDue(Milliseconds);
+            return (_jobs.Count + _retries.Count + due, _delayed.Count - due);
         }
     }
 
-    public Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
+    public Task EnqueueAsync(JobMessage job, TimeSpan delay, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_lock)
@@ -44,7 +48,15 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             }
 
             _pending.Add(job.Id, null);
-            _jobs.Enqueue(new(job, Milliseconds));
+            if (delay > TimeSpan.Zero)
+            {
+                _delayed.Enqueue(job, GetDueAt(delay));
+            }
+            else
+            {
+                _jobs.Enqueue(new(job, Milliseconds));
+            }
+
             SignalChange();
         }
 
@@ -68,14 +80,20 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
                     return Claim(new(retry, due), now);
                 }
 
-                if (_jobs.TryDequeue(out var job))
+                if (TryDequeueNew(now, out var job))
                 {
                     return Claim(job, now);
                 }
 
-                if (hasRetry)
+                var next = hasRetry ? due : long.MaxValue;
+                if (_delayed.TryPeek(out var delayedDue))
                 {
-                    wait = TimeSpan.FromMilliseconds(due - now);
+                    next = Math.Min(next, delayedDue);
+                }
+
+                if (next < long.MaxValue)
+                {
+                    wait = TimeSpan.FromMilliseconds(Math.Min(next - now, MaxWait));
                 }
 
                 changed = _changed.Task;
@@ -91,13 +109,13 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         }
     }
 
-    /// <summary>Claims a job without waiting. Retries come last, but don't have to be due.</summary>
+    /// <summary>Claims a job without waiting. Retries come last, but don't have to be due. Delayed jobs do.</summary>
     public JobClaim? ClaimRemaining()
     {
         lock (_lock)
         {
             var now = Milliseconds;
-            if (_jobs.TryDequeue(out var job))
+            if (TryDequeueNew(now, out var job))
             {
                 return Claim(job, now);
             }
@@ -147,14 +165,19 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         {
             var now = Milliseconds;
 
-            // Both are in the order that jobs were due, so the oldest job is at the front of one of them.
+            // Each is in the order that jobs were due, so the oldest job is at the front of one of them.
             var oldest = now;
             if (_jobs.TryPeek(out var job))
             {
                 oldest = job.DueAt;
             }
 
-            // A retry that isn't due yet is later than now, so it changes nothing.
+            // A job that isn't due yet is later than now, so it changes nothing.
+            if (_delayed.TryPeek(out var delayedDue))
+            {
+                oldest = Math.Min(oldest, delayedDue);
+            }
+
             if (_retries.TryPeek(out var due))
             {
                 oldest = Math.Min(oldest, due);
@@ -162,11 +185,28 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
 
             return Task.FromResult(new QueueBacklog
             {
-                Waiting = _jobs.Count + _retries.CountDue(now),
+                Waiting = _jobs.Count + _delayed.CountDue(now) + _retries.CountDue(now),
                 OldestWait = TimeSpan.FromMilliseconds(now - oldest),
             });
         }
     }
+
+    /// <summary>Takes the job that has been due the longest out of those that were never tried, so neither kind holds up the other.</summary>
+    private bool TryDequeueNew(long now, out DueJob job)
+    {
+        if (_delayed.TryPeek(out var due)
+            && due <= now
+            && !(_jobs.TryPeek(out var first) && first.DueAt < due)
+            && _delayed.TryDequeue(out var delayed, out _))
+        {
+            job = new(delayed, due);
+            return true;
+        }
+
+        return _jobs.TryDequeue(out job);
+    }
+
+    private long GetDueAt(TimeSpan delay) => Milliseconds + (long)delay.TotalMilliseconds;
 
     private JobClaim Claim(DueJob due, long now)
     {
@@ -197,7 +237,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             }
 
             _pending[job.Id] = null;
-            _retries.Enqueue(job, Milliseconds + (long)delay.TotalMilliseconds);
+            _retries.Enqueue(job, GetDueAt(delay));
             SignalChange();
             return Task.FromResult(true);
         }

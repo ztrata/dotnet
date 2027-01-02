@@ -455,7 +455,7 @@ public sealed class AccountLinksTests
     {
         public ConcurrentQueue<JobMessage> Jobs { get; } = [];
 
-        public Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken)
+        public Task EnqueueAsync(JobMessage job, TimeSpan delay, CancellationToken cancellationToken)
         {
             Jobs.Enqueue(job);
             return Task.CompletedTask;
