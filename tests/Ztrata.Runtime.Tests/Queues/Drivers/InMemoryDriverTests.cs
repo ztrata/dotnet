@@ -26,7 +26,7 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
         JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
         await using var provider = services.BuildServiceProvider();
         var driver = provider.GetRequiredService<IQueueDriver>();
-        await driver.EnqueueAsync(CreateJob("a"), Token);
+        await driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
         await driver.RetryAsync(await driver.ClaimAsync(Reservation, Token), TimeSpan.FromHours(1), Token);
 
         var claiming = driver.ClaimAsync(Reservation, Token);
@@ -45,13 +45,13 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
         JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
         await using var provider = services.BuildServiceProvider();
         var driver = provider.GetRequiredService<IQueueDriver>();
-        await driver.EnqueueAsync(CreateJob("retry"), Token);
+        await driver.EnqueueAsync(CreateJob("retry"), TimeSpan.Zero, Token);
         await driver.RetryAsync(await driver.ClaimAsync(Reservation, Token), TimeSpan.FromMinutes(60), Token);
         clock.Advance(TimeSpan.FromMinutes(59));
         Assert.Equal(new() { Waiting = 0, OldestWait = TimeSpan.Zero }, await driver.GetBacklogAsync(Token));
 
         clock.Advance(TimeSpan.FromMinutes(2));
-        await driver.EnqueueAsync(CreateJob("new"), Token);
+        await driver.EnqueueAsync(CreateJob("new"), TimeSpan.Zero, Token);
         clock.Advance(TimeSpan.FromMinutes(3));
         Assert.Equal(new() { Waiting = 2, OldestWait = TimeSpan.FromMinutes(4) }, await driver.GetBacklogAsync(Token));
 
@@ -59,6 +59,68 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
         var retry = await driver.ClaimAsync(Reservation, Token);
         Assert.Equal(("retry", TimeSpan.FromMinutes(4)), (retry.Job.Id, retry.Waited));
         Assert.Equal(new() { Waiting = 1, OldestWait = TimeSpan.FromMinutes(3) }, await driver.GetBacklogAsync(Token));
+    }
+
+    [Fact]
+    public async Task Delayed_Jobs_Are_Counted_And_Claimed_By_When_They_Are_Due()
+    {
+        var clock = new QueueClock();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(clock);
+        JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
+        await using var provider = services.BuildServiceProvider();
+        var driver = provider.GetRequiredService<IQueueDriver>();
+        await driver.EnqueueAsync(CreateJob("fourth"), TimeSpan.FromMinutes(30), Token);
+        await driver.EnqueueAsync(CreateJob("second"), TimeSpan.FromMinutes(10), Token);
+        await driver.EnqueueAsync(CreateJob("first"), TimeSpan.Zero, Token);
+        clock.Advance(TimeSpan.FromMinutes(20));
+        await driver.EnqueueAsync(CreateJob("third"), TimeSpan.Zero, Token);
+        Assert.Equal(new() { Waiting = 3, OldestWait = TimeSpan.FromMinutes(20) }, await driver.GetBacklogAsync(Token));
+
+        clock.Advance(TimeSpan.FromMinutes(20));
+        foreach (var (id, waited) in new[] { ("first", 40), ("second", 30), ("third", 20), ("fourth", 10) })
+        {
+            Assert.Equal(TimeSpan.FromMinutes(waited), (await driver.GetBacklogAsync(Token)).OldestWait);
+            var claim = await driver.ClaimAsync(Reservation, Token);
+            Assert.Equal((id, TimeSpan.FromMinutes(waited)), (claim.Job.Id, claim.Waited));
+        }
+    }
+
+    [Fact]
+    public async Task Delayed_Job_Is_Not_Due_Until_All_Of_Its_Delay_Has_Passed()
+    {
+        var clock = new QueueClock();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(clock);
+        JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
+        await using var provider = services.BuildServiceProvider();
+        var driver = provider.GetRequiredService<IQueueDriver>();
+
+        // Neither the time it is added nor its delay is a whole number of milliseconds.
+        clock.Advance(TimeSpan.FromTicks(9_999));
+        var delay = TimeSpan.FromTicks(15_000);
+        await driver.EnqueueAsync(CreateJob("a"), delay, Token);
+        clock.Advance(delay - TimeSpan.FromTicks(1));
+        Assert.Equal(0, (await driver.GetBacklogAsync(Token)).Waiting);
+        await AssertNothingToClaimAsync(driver);
+
+        clock.Advance(TimeSpan.FromTicks(1));
+        Assert.Equal(1, (await driver.GetBacklogAsync(Token)).Waiting);
+        Assert.Equal(TimeSpan.Zero, (await driver.ClaimAsync(Reservation, Token)).Waited);
+    }
+
+    [Fact]
+    public async Task Longest_Delay_Never_Ends()
+    {
+        var clock = new QueueClock();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(clock);
+        JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
+        await using var provider = services.BuildServiceProvider();
+        var driver = provider.GetRequiredService<IQueueDriver>();
+        clock.Advance(TimeSpan.FromDays(1));
+
+        await driver.EnqueueAsync(CreateJob("a"), TimeSpan.MaxValue, Token);
+
+        Assert.Equal(0, (await driver.GetBacklogAsync(Token)).Waiting);
+        await AssertNothingToClaimAsync(driver);
     }
 
     [Fact]
@@ -73,12 +135,11 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
         var claims = new Queue<JobClaim>();
         for (var i = 0; i < 300; i++)
         {
-            await driver.EnqueueAsync(CreateJob($"{i}"), Token);
+            await driver.EnqueueAsync(CreateJob($"{i}"), TimeSpan.Zero, Token);
             claims.Enqueue(await driver.ClaimAsync(Reservation, Token));
         }
 
         // Compares the driver with a sorted list while retries come and go. Many are due at the same time.
-        // Time is in whole seconds, because the fake clock is not exact to the millisecond.
         var random = new Random(1);
         var expected = new List<(string Id, int DueAt)>();
         var now = 0;

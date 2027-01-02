@@ -179,7 +179,17 @@ Jobs run one at a time, in order, each in its own service scope. To run several 
 builder.AddZtrata(options => options.UseQueue(queue => queue.Concurrency = 4));
 ```
 
-With more than one, jobs may not run or finish in the order they were dispatched. Jobs waiting for a retry don't count towards the limit.
+With more than one, jobs may not run or finish in the order they were dispatched. Jobs waiting for a delay or a retry don't count towards the limit.
+
+To run a job later, add a delay:
+
+```csharp
+await new SendReminder(user.Id).DispatchAsync(queue, delay: TimeSpan.FromMinutes(10));
+```
+
+It runs once the delay has passed, or later if the queue is busy. Other jobs keep running in the meantime. With `[Retry]`, the delays between attempts start after the first one.
+
+**Delayed jobs in memory are lost when the app stops**, even on a normal shutdown. Those that aren't due by then are dropped instead of run early, and the number is logged. If they have to survive a restart or a deployment, use a [driver that stores jobs](#storing-jobs-elsewhere).
 
 The queue is kept in memory: on a normal shutdown, queued jobs get to finish within the host's shutdown timeout, but they are lost if the process crashes.
 
@@ -214,8 +224,10 @@ With a driver that stores jobs:
 - **Jobs can run more than once**, even without `[Retry]`. If a server stops while it runs a job, another one runs it again. Write jobs so that they are safe to repeat.
 - A running job is reserved for one minute at a time, which is extended until it finishes. Change this with `queue.Reservation`.
 - Jobs are stored as JSON, so their data must be the same after it is written and read back. If it isn't, dispatching the job fails. Examples are a property with a private setter, or one declared as `object` or a base class that holds another type.
-- On shutdown, running jobs get to finish. Waiting jobs and retries stay in the queue.
+- On shutdown, running jobs get to finish. Waiting jobs, delayed jobs and retries stay in the queue.
 - A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called. If servers share a queue, deploy a new job to all of them before any of them dispatches it.
+
+`EnqueueAsync` gets the delay of each job, which is zero for most. A driver must not return the job from `ClaimAsync` until the delay has passed. After that, jobs that were never tried are claimed in the order they became due, not the order they were added.
 
 A driver can also report how many jobs are waiting, for [metrics and the health check](#monitoring-the-queue). To do so, implement `GetBacklogAsync`, and set `Waited` on the claims it returns.
 
@@ -242,7 +254,7 @@ If the app already has an exporter, as with Aspire's `ServiceDefaults`, call `op
 |---|---|---|
 | `messaging.client.sent.messages` | Counter | Jobs that were dispatched. Those that couldn't be queued have an `error.type`. |
 | `messaging.process.duration` | Histogram, in seconds | How long each attempt took. Its count is the number of attempts, by `ztrata.job.result`. |
-| `ztrata.job.wait_time` | Histogram, in seconds | How long jobs were due before they started. The delay before a retry doesn't count. |
+| `ztrata.job.wait_time` | Histogram, in seconds | How long jobs were due before they started. The delay before the first attempt or a retry doesn't count. |
 | `ztrata.queue.running_jobs` | Up-down counter | Jobs that this server is running. |
 | `ztrata.queue.waiting_jobs` | Gauge | Jobs that are due but haven't started. |
 | `ztrata.queue.oldest_job.wait_time` | Gauge, in seconds | How long the oldest of those has been due. |

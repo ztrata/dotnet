@@ -11,12 +11,14 @@ namespace Ztrata.Queues;
 /// </remarks>
 public interface IQueueDriver
 {
-    /// <summary>Adds a job. Completes once it is stored.</summary>
-    Task EnqueueAsync(JobMessage job, CancellationToken cancellationToken);
+    /// <summary>Adds a job to be claimed after the delay. Completes once it is stored.</summary>
+    /// <param name="delay">Zero if the job is due straight away. Never negative.</param>
+    Task EnqueueAsync(JobMessage job, TimeSpan delay, CancellationToken cancellationToken);
 
     /// <summary>
     /// Waits for a job that is due, and reserves it so that nothing else can claim it.
-    /// Jobs that were never tried are claimed in the order they were added.
+    /// Jobs that were never tried are claimed in the order they became due, which is when they were added plus their delay.
+    /// A job that waited for its delay therefore comes before those added after it was due, and after those added before that.
     /// </summary>
     /// <param name="reservation">How long to reserve the job for. After that, it can be claimed again with the same attempt.</param>
     /// <param name="cancellationToken">Stops waiting, which throws an <see cref="OperationCanceledException"/>.</param>

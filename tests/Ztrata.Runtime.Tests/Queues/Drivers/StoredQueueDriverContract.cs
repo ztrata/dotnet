@@ -11,7 +11,7 @@ public abstract class StoredQueueDriverContract : QueueDriverContract
     [Fact]
     public async Task Job_And_Its_Attempt_Survive_A_Restart()
     {
-        await Driver.EnqueueAsync(CreateJob("a"), Token);
+        await Driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
         await Driver.RetryAsync(await ClaimAsync(), TimeSpan.Zero, Token);
 
         var job = (await CreateOther().ClaimAsync(Reservation, Token)).Job;
@@ -22,7 +22,7 @@ public abstract class StoredQueueDriverContract : QueueDriverContract
     [Fact]
     public async Task Job_Can_Be_Claimed_Again_When_Its_Reservation_Runs_Out()
     {
-        await Driver.EnqueueAsync(CreateJob("a"), Token);
+        await Driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
         var first = await Driver.ClaimAsync(TimeSpan.FromMilliseconds(100), Token);
 
         var second = await CreateOther().ClaimAsync(Reservation, Token);
@@ -43,7 +43,7 @@ public abstract class StoredQueueDriverContract : QueueDriverContract
     {
         for (var i = 0; i < 50; i++)
         {
-            await Driver.EnqueueAsync(CreateJob($"{i}"), Token);
+            await Driver.EnqueueAsync(CreateJob($"{i}"), TimeSpan.Zero, Token);
         }
 
         var claimed = await Task.WhenAll(new[] { Driver, CreateOther() }.Select(driver => Task.Run(async () =>
