@@ -12,11 +12,17 @@ public interface IAuthenticator<TUser>
     Task<AuthResult> RegisterAsync(TUser user, string password);
 
     /// <summary>
-    /// Signs a user in if the password is right. If it isn't, the result doesn't say whether there is such a user, or whether
-    /// the account is locked.
+    /// Verifies a password and either signs the user in or returns <see cref="AuthResult.RequiresTwoFactor"/>.
+    /// An incorrect password, unknown user and locked account give the same result.
     /// </summary>
     /// <param name="remember">Whether the user stays signed in after closing the browser.</param>
     Task<AuthResult> SignInAsync(string email, string password, bool remember = false);
+
+    /// <summary>Whether this browser has a pending two-factor sign-in.</summary>
+    Task<bool> HasPendingTwoFactorAsync();
+
+    /// <summary>Completes a pending sign-in. Returns null if the browser must start again with its password.</summary>
+    Task<AuthResult?> CompleteTwoFactorAsync(string? code, string? recoveryCode);
 
     /// <summary>Signs a user in without a password, such as after they have registered.</summary>
     /// <param name="remember">Whether the user stays signed in after closing the browser.</param>
@@ -27,4 +33,10 @@ public interface IAuthenticator<TUser>
 
     /// <summary>Changes a user's password, and signs them out everywhere but in this browser.</summary>
     Task<AuthResult> ChangePasswordAsync(TUser user, string currentPassword, string newPassword);
+
+    /// <summary>
+    /// Checks the password of the user who is signed in once more, for routes with <see cref="RequireRecentLoginAttribute"/>. Wrong
+    /// ones count towards locking the account.
+    /// </summary>
+    Task<AuthResult> ConfirmLoginAsync(TUser user, string password);
 }

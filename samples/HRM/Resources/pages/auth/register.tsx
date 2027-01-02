@@ -1,25 +1,97 @@
-import { useForm } from '@inertiajs/react'
-import { AccountButton, AccountLink, AccountPage, Field, FormError } from './layout'
+import { Form, Head } from '@inertiajs/react';
+import { PasswordInput } from '@/components/forms/password-input';
+import { TextLink } from '@/components/text-link';
+import { Button } from '@/components/ui/button';
+import { Field, FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 
 export default function Register() {
-  const form = useForm({ name: '', email: '', password: '' })
-
   return (
-    <AccountPage title="Create an account">
-      <form className="space-y-4" onSubmit={event => {
-        event.preventDefault()
-        form.post('/register', { onFinish: () => form.reset('password') })
-      }}>
-        <Field id="name" label="Name" autoComplete="name" required maxLength={100}
-          value={form.data.name} onChange={event => form.setData('name', event.target.value)} error={form.errors.name} />
-        <Field id="email" label="Email" type="email" autoComplete="email" required maxLength={256}
-          value={form.data.email} onChange={event => form.setData('email', event.target.value)} error={form.errors.email} />
-        <Field id="password" label="Password" type="password" autoComplete="new-password" required minLength={8}
-          value={form.data.password} onChange={event => form.setData('password', event.target.value)} error={form.errors.password} />
-        <FormError message={Object.entries(form.errors).find(([field]) => field === '')?.[1]} />
-        <AccountButton type="submit" disabled={form.processing}>Create account</AccountButton>
-      </form>
-      <AccountLink href="/login">Already have an account? Sign in</AccountLink>
-    </AccountPage>
-  )
+    <>
+      <Head title="Register" />
+      <Form
+        action="/register"
+        method="post"
+        resetOnSuccess={['password']}
+        disableWhileProcessing
+        className="flex flex-col gap-6"
+      >
+        {({ processing, errors }) => (
+          <>
+            <div className="grid gap-4">
+              <Field invalid={!!errors.name} className="gap-1">
+                <Label htmlFor="name">Name</Label>
+                <Input
+                  id="name"
+                  type="text"
+                  required
+                  autoFocus
+                  tabIndex={1}
+                  autoComplete="name"
+                  name="name"
+                  placeholder="Full name"
+                />
+                <FieldError className="mt-2">{errors.name}</FieldError>
+              </Field>
+
+              <Field invalid={!!errors.email}>
+                <Label htmlFor="email">Email address</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  tabIndex={2}
+                  autoComplete="email"
+                  name="email"
+                  placeholder="email@example.com"
+                />
+                <FieldError>{errors.email}</FieldError>
+              </Field>
+
+              <Field invalid={!!errors.password} className="gap-1">
+                <Label htmlFor="password">Password</Label>
+                <PasswordInput
+                  id="password"
+                  required
+                  tabIndex={3}
+                  autoComplete="new-password"
+                  name="password"
+                  placeholder="Password"
+                />
+                <FieldError role="alert">{errors.password}</FieldError>
+              </Field>
+              {(errors['']) && (
+                <Field invalid>
+                  <FieldError role="alert">{errors['']}</FieldError>
+                </Field>
+              )}
+              <Button
+                type="submit"
+                className="mt-2 w-full"
+                tabIndex={5}
+                data-test="register-user-button"
+              >
+                {processing && <Spinner />}
+                Create account
+              </Button>
+            </div>
+
+            <div className="text-center text-sm text-muted-foreground">
+              Already have an account?{' '}
+              <TextLink href="/login" tabIndex={6}>
+                Login
+              </TextLink>
+            </div>
+          </>
+        )}
+      </Form>
+    </>
+  );
 }
+
+Register.layout = {
+  title: 'Create an account',
+  description: 'Enter your details below to create your account',
+};

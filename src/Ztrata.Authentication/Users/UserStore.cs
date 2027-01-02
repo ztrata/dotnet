@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Ztrata.Data;
 
 namespace Ztrata.Authentication;
@@ -11,13 +13,53 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
     IUserEmailStore<TUser>,
     IUserSecurityStampStore<TUser>,
     IUserLockoutStore<TUser>,
+    IUserAuthenticatorKeyStore<TUser>,
+    IUserPasskeyStore<TUser>,
     IUniqueEmails<TUser>
     where TUser : Authenticatable<TUser, TKey>
     where TKey : notnull
 {
     private readonly DbContext _db = ModelSources.GetContext(services, typeof(TUser));
 
+    private IDataProtector AuthenticatorKeys => services.GetRequiredService<IDataProtectionProvider>()
+        .CreateProtector("Ztrata.Authentication.AuthenticatorKeys", typeof(TUser).FullName!);
+
+    internal async Task<TwoFactor<TUser, TKey>?> FindTwoFactorAsync(TUser user, CancellationToken cancellationToken = default) =>
+        _db.Model.FindEntityType(typeof(TwoFactor<TUser, TKey>)) is null
+            ? null
+            : await _db.Set<TwoFactor<TUser, TKey>>().FindAsync([user.Id], cancellationToken);
+
+    public async Task<string?> GetAuthenticatorKeyAsync(TUser user, CancellationToken cancellationToken) =>
+        await FindTwoFactorAsync(user, cancellationToken) is { } factor
+            ? AuthenticatorKeys.Unprotect(factor.ProtectedKey)
+            : null;
+
+    public async Task SetAuthenticatorKeyAsync(TUser user, string key, CancellationToken cancellationToken)
+    {
+        var factor = await FindTwoFactorAsync(user, cancellationToken);
+        if (factor is null)
+        {
+            factor = new() { UserId = user.Id };
+            _db.Add(factor);
+        }
+
+        factor.ProtectedKey = AuthenticatorKeys.Protect(key);
+        factor.ProtectedRecoveryCodes = null;
+        factor.Enabled = false;
+        factor.Version = Guid.NewGuid();
+    }
+
+    internal void RemoveTwoFactor(TwoFactor<TUser, TKey> factor) => _db.Remove(factor);
+
+    // Browsers may add others, which would only be passed back to them.
+    private static readonly string[] KnownTransports = ["ble", "hybrid", "internal", "nfc", "smart-card", "usb"];
+
     public IQueryable<TUser> Users => _db.Set<TUser>();
+
+    private DbSet<Passkey<TUser, TKey>> Passkeys => _db.Model.FindEntityType(typeof(Passkey<TUser, TKey>)) is not null
+        ? _db.Set<Passkey<TUser, TKey>>()
+        : throw new InvalidOperationException(
+            $"'{_db.GetType().Name}' has nowhere to store passkeys. Add a DbSet<Passkey<{typeof(TUser).Name}, {typeof(TKey).Name}>> to it, and create a migration.");
 
     public async Task<IdentityResult> CreateAsync(TUser user, CancellationToken cancellationToken)
     {
@@ -184,6 +226,88 @@ internal sealed class UserStore<TUser, TKey>(IServiceProvider services, Identity
         user.LockoutEnd = lockoutEnd;
         return Task.CompletedTask;
     }
+
+    // Like the setters above, these leave saving to UserManager, which updates the user right after.
+    public async Task AddOrUpdatePasskeyAsync(TUser user, UserPasskeyInfo passkey, CancellationToken cancellationToken)
+    {
+        if (await FindAsync(user, passkey.CredentialId, cancellationToken) is not { } model)
+        {
+            model = new()
+            {
+                UserId = user.Id,
+                CredentialId = passkey.CredentialId,
+                PublicKey = passkey.PublicKey,
+                Transports = string.Join(',', KnownTransports.Intersect(passkey.Transports ?? [])),
+                IsBackupEligible = passkey.IsBackupEligible,
+            };
+            Passkeys.Add(model);
+        }
+
+        model.Name = passkey.Name ?? "";
+        model.SignCount = passkey.SignCount;
+        model.IsUserVerified = passkey.IsUserVerified;
+        model.IsBackedUp = passkey.IsBackedUp;
+    }
+
+    public async Task<IList<UserPasskeyInfo>> GetPasskeysAsync(TUser user, CancellationToken cancellationToken) =>
+        [.. (await ListPasskeysAsync(user, cancellationToken)).Select(ToInfo)];
+
+    public async Task<TUser?> FindByPasskeyIdAsync(byte[] credentialId, CancellationToken cancellationToken)
+    {
+        var owner = await Passkeys.AsNoTracking()
+            .Where(passkey => passkey.CredentialId == credentialId)
+            .Select(static passkey => new { passkey.UserId })
+            .SingleOrDefaultAsync(cancellationToken);
+        return owner is null ? null : await Model<TUser, TKey>.FindAsync(_db, owner.UserId, cancellationToken);
+    }
+
+    public async Task<UserPasskeyInfo?> FindPasskeyAsync(TUser user, byte[] credentialId, CancellationToken cancellationToken) =>
+        await FindAsync(user, credentialId, cancellationToken) is { } passkey ? ToInfo(passkey) : null;
+
+    public async Task RemovePasskeyAsync(TUser user, byte[] credentialId, CancellationToken cancellationToken)
+    {
+        if (await FindAsync(user, credentialId, cancellationToken) is { } passkey)
+        {
+            Passkeys.Remove(passkey);
+        }
+    }
+
+    public async Task SetPasskeyUsedAsync(TUser user, byte[] credentialId, DateTimeOffset time, CancellationToken cancellationToken)
+    {
+        if (await FindAsync(user, credentialId, cancellationToken) is { } passkey)
+        {
+            passkey.LastUsedAt = time;
+        }
+    }
+
+    public Task<List<Passkey<TUser, TKey>>> ListPasskeysAsync(TUser user, CancellationToken cancellationToken)
+    {
+        var id = user.Id;
+        return Passkeys.Where(passkey => passkey.UserId.Equals(id)).OrderBy(static passkey => passkey.Id).ToListAsync(cancellationToken);
+    }
+
+    private Task<Passkey<TUser, TKey>?> FindAsync(TUser user, byte[] credentialId, CancellationToken cancellationToken)
+    {
+        var id = user.Id;
+        return Passkeys.SingleOrDefaultAsync(
+            passkey => passkey.CredentialId == credentialId && passkey.UserId.Equals(id), cancellationToken);
+    }
+
+    /// <summary>What the device said when the passkey was made isn't stored, as nothing uses it after that.</summary>
+    private static UserPasskeyInfo ToInfo(Passkey<TUser, TKey> passkey) => new(
+        passkey.CredentialId,
+        passkey.PublicKey,
+        new(passkey.CreatedAt, TimeSpan.Zero),
+        (uint)passkey.SignCount,
+        passkey.Transports.Split(',', StringSplitOptions.RemoveEmptyEntries),
+        passkey.IsUserVerified,
+        passkey.IsBackupEligible,
+        passkey.IsBackedUp,
+        attestationObject: [],
+        clientDataJson: [])
+    {
+        Name = passkey.Name,
+    };
 
     public void Dispose()
     {

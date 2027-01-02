@@ -10,123 +10,123 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace HRM.Data.Migrations
 {
-    [DbContext(typeof(AppDb))]
-    [Migration("20261231091745_EmployeeDirectory")]
-    partial class EmployeeDirectory
+  [DbContext(typeof(ApplicationDbContext))]
+  [Migration("20261231091745_EmployeeDirectory")]
+  partial class EmployeeDirectory
+  {
+    /// <inheritdoc />
+    protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
-        {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
+      modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
-            modelBuilder.Entity("HRM.Data.Employee", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+      modelBuilder.Entity("HRM.Data.Employee", b =>
+        {
+          b.Property<int>("Id")
+            .ValueGeneratedOnAdd()
+            .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+          b.Property<DateTime>("CreatedAt")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("Department")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("TEXT");
+          b.Property<string>("Department")
+            .IsRequired()
+            .HasMaxLength(120)
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("TEXT");
+          b.Property<string>("Name")
+            .IsRequired()
+            .HasMaxLength(120)
+            .HasColumnType("TEXT");
 
-                    b.Property<int>("OwnerId")
-                        .HasColumnType("INTEGER");
+          b.Property<int>("OwnerId")
+            .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("TEXT");
+          b.Property<DateTime>("UpdatedAt")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("WorkEmail")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+          b.Property<string>("WorkEmail")
+            .IsRequired()
+            .HasMaxLength(256)
+            .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+          b.HasKey("Id");
 
-                    b.HasIndex("OwnerId");
+          b.HasIndex("OwnerId");
 
-                    b.ToTable("Employees");
-                });
+          b.ToTable("Employees");
+        });
 
-            modelBuilder.Entity("HRM.Data.User", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+      modelBuilder.Entity("HRM.Data.User", b =>
+        {
+          b.Property<int>("Id")
+            .ValueGeneratedOnAdd()
+            .HasColumnType("INTEGER");
 
-                    b.Property<int>("AccessFailedCount")
-                        .HasColumnType("INTEGER");
+          b.Property<int>("AccessFailedCount")
+            .HasColumnType("INTEGER");
 
-                    b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+          b.Property<string>("ConcurrencyStamp")
+            .IsConcurrencyToken()
+            .IsRequired()
+            .HasMaxLength(64)
+            .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+          b.Property<DateTime>("CreatedAt")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+          b.Property<string>("Email")
+            .IsRequired()
+            .HasMaxLength(256)
+            .HasColumnType("TEXT");
 
-                    b.Property<bool>("EmailConfirmed")
-                        .HasColumnType("INTEGER");
+          b.Property<bool>("EmailConfirmed")
+            .HasColumnType("INTEGER");
 
-                    b.Property<bool>("LockoutEnabled")
-                        .HasColumnType("INTEGER");
+          b.Property<bool>("LockoutEnabled")
+            .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("LockoutEnd")
-                        .HasColumnType("TEXT");
+          b.Property<DateTimeOffset?>("LockoutEnd")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
+          b.Property<string>("Name")
+            .IsRequired()
+            .HasMaxLength(100)
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("NormalizedEmail")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+          b.Property<string>("NormalizedEmail")
+            .IsRequired()
+            .HasMaxLength(256)
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("PasswordHash")
-                        .HasColumnType("TEXT");
+          b.Property<string>("PasswordHash")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("SecurityStamp")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+          b.Property<string>("SecurityStamp")
+            .IsRequired()
+            .HasMaxLength(64)
+            .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("TEXT");
+          b.Property<DateTime>("UpdatedAt")
+            .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+          b.HasKey("Id");
 
-                    b.HasIndex("NormalizedEmail")
-                        .IsUnique();
+          b.HasIndex("NormalizedEmail")
+            .IsUnique();
 
-                    b.ToTable("Users");
-                });
+          b.ToTable("Users");
+        });
 
-            modelBuilder.Entity("HRM.Data.Employee", b =>
-                {
-                    b.HasOne("HRM.Data.User", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+      modelBuilder.Entity("HRM.Data.Employee", b =>
+        {
+          b.HasOne("HRM.Data.User", null)
+            .WithMany()
+            .HasForeignKey("OwnerId")
+            .OnDelete(DeleteBehavior.Cascade)
+            .IsRequired();
+        });
 #pragma warning restore 612, 618
-        }
     }
+  }
 }

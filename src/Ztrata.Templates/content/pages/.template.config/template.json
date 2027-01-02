@@ -27,6 +27,7 @@
       "displayName": "Inertia framework",
       "description": "The frontend framework to write pages in.",
       "defaultValue": "react",
+      "replaces": "ZTRATA_INERTIA_FRAMEWORK",
       "choices": [
         { "choice": "react", "displayName": "React" },
         { "choice": "vue", "displayName": "Vue" },

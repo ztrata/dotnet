@@ -10,77 +10,77 @@ using HRM.Data;
 
 namespace HRM.Data.Migrations
 {
-    [DbContext(typeof(AppDb))]
-    [Migration("20261231013143_InitialAccounts")]
-    partial class InitialAccounts
+  [DbContext(typeof(ApplicationDbContext))]
+  [Migration("20261231013143_InitialAccounts")]
+  partial class InitialAccounts
+  {
+    /// <inheritdoc />
+    protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
-        {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
+      modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
-            modelBuilder.Entity("HRM.Data.User", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+      modelBuilder.Entity("HRM.Data.User", b =>
+        {
+          b.Property<int>("Id")
+            .ValueGeneratedOnAdd()
+            .HasColumnType("INTEGER");
 
-                    b.Property<int>("AccessFailedCount")
-                        .HasColumnType("INTEGER");
+          b.Property<int>("AccessFailedCount")
+            .HasColumnType("INTEGER");
 
-                    b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+          b.Property<string>("ConcurrencyStamp")
+            .IsConcurrencyToken()
+            .IsRequired()
+            .HasMaxLength(64)
+            .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+          b.Property<DateTime>("CreatedAt")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+          b.Property<string>("Email")
+            .IsRequired()
+            .HasMaxLength(256)
+            .HasColumnType("TEXT");
 
-                    b.Property<bool>("EmailConfirmed")
-                        .HasColumnType("INTEGER");
+          b.Property<bool>("EmailConfirmed")
+            .HasColumnType("INTEGER");
 
-                    b.Property<bool>("LockoutEnabled")
-                        .HasColumnType("INTEGER");
+          b.Property<bool>("LockoutEnabled")
+            .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("LockoutEnd")
-                        .HasColumnType("TEXT");
+          b.Property<DateTimeOffset?>("LockoutEnd")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
+          b.Property<string>("Name")
+            .IsRequired()
+            .HasMaxLength(100)
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("NormalizedEmail")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+          b.Property<string>("NormalizedEmail")
+            .IsRequired()
+            .HasMaxLength(256)
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("PasswordHash")
-                        .HasColumnType("TEXT");
+          b.Property<string>("PasswordHash")
+            .HasColumnType("TEXT");
 
-                    b.Property<string>("SecurityStamp")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+          b.Property<string>("SecurityStamp")
+            .IsRequired()
+            .HasMaxLength(64)
+            .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("TEXT");
+          b.Property<DateTime>("UpdatedAt")
+            .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+          b.HasKey("Id");
 
-                    b.HasIndex("NormalizedEmail")
-                        .IsUnique();
+          b.HasIndex("NormalizedEmail")
+            .IsUnique();
 
-                    b.ToTable("Users");
-                });
+          b.ToTable("Users");
+        });
 #pragma warning restore 612, 618
-        }
     }
+  }
 }

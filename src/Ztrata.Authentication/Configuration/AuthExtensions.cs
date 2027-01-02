@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -51,6 +52,8 @@ public static class AuthExtensions
             .Validate(static auth => auth.AttemptsPerMinute > 0, "AttemptsPerMinute must be more than zero.")
             .Validate(static auth => auth.ResetPasswordPath.HasValue, "The ResetPasswordPath can't be empty.")
             .Validate(static auth => auth.ConfirmEmailPath.HasValue, "The ConfirmEmailPath can't be empty.")
+            .Validate(static auth => auth.ConfirmLoginPath.HasValue, "The ConfirmLoginPath can't be empty.")
+            .Validate(static auth => auth.RecentLoginsLastFor > TimeSpan.Zero, "RecentLoginsLastFor must be more than zero.")
             .Validate(static auth => auth.ResetLinksLastFor > TimeSpan.Zero, "ResetLinksLastFor must be more than zero.")
             .Validate(static auth => auth.ConfirmationLinksLastFor > TimeSpan.Zero, "ConfirmationLinksLastFor must be more than zero.")
             .Validate(static auth => auth.EmailsPerHour > 0, "EmailsPerHour must be more than zero.")
@@ -73,17 +76,38 @@ public static class AuthExtensions
         }).AddDefaultTokenProviders();
 
         services.AddAuthorization();
-        services.AddAuthentication(AuthCookie.Scheme).AddCookie(AuthCookie.Scheme);
+        services.AddAuthentication(AuthCookie.Scheme)
+            .AddCookie(AuthCookie.Scheme)
+            .AddCookie(TwoFactors<TUser, TKey>.Scheme);
         services.AddOptions<CookieAuthenticationOptions>(AuthCookie.Scheme)
             .Configure<IOptions<AuthOptions>, IHostEnvironment>(static (cookie, auth, environment) =>
                 AuthCookie.Configure<TUser>(cookie, auth.Value, environment));
+        services.AddOptions<CookieAuthenticationOptions>(TwoFactors<TUser, TKey>.Scheme)
+            .Configure<IHostEnvironment, TimeProvider>(static (cookie, environment, clock) =>
+            {
+                cookie.TimeProvider = clock;
+                cookie.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+                cookie.SlidingExpiration = false;
+                cookie.Cookie.HttpOnly = true;
+                cookie.Cookie.SameSite = SameSiteMode.Strict;
+                cookie.Cookie.SecurePolicy = environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            });
 
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AttemptLimiter>();
         services.AddSingleton<DecoyPassword<TUser>>();
-        services.AddScoped<IAuthenticator<TUser>, Authenticator<TUser>>();
+        services.AddScoped<IAuthenticator<TUser>, Authenticator<TUser, TKey>>();
+        services.AddScoped<TwoFactors<TUser, TKey>>();
+        services.AddScoped<ITwoFactors<TUser>>(static provider => provider.GetRequiredService<TwoFactors<TUser, TKey>>());
         services.AddScoped<IAuthorizationHandler, ConfirmedEmailHandler<TUser>>();
+        services.AddSingleton<IAuthorizationHandler, RecentLoginHandler>();
+
+        // Users sign in without entering an email first, which only works with passkeys that the device can list.
+        services.Configure<IdentityPasskeyOptions>(static passkeys => passkeys.ResidentKeyRequirement = "required");
+        services.TryAddScoped<IPasskeyHandler<TUser>, PasskeyHandler<TUser>>();
+        services.AddSingleton<PasskeyChallenges>();
+        services.AddScoped<IPasskeys<TUser>, Passkeys<TUser, TKey>>();
 
         services.AddSingleton<LinkTokens>();
         services.TryAddScoped<AccountMails<TUser>>();

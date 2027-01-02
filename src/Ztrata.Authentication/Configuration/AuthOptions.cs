@@ -26,6 +26,15 @@ public sealed class AuthOptions
     /// </summary>
     public PathString ConfirmEmailPath { get; set; } = "/confirm-email";
 
+    /// <summary>
+    /// The page to enter the password again on. Users who open a page with <c>[RequireRecentLogin]</c> too long after they signed in
+    /// are sent there. The page they came from is in its <c>ReturnUrl</c> query parameter.
+    /// </summary>
+    public PathString ConfirmLoginPath { get; set; } = "/confirm-password";
+
+    /// <summary>How long after signing in users can open routes with <c>[RequireRecentLogin]</c>.</summary>
+    public TimeSpan RecentLoginsLastFor { get; set; } = TimeSpan.FromMinutes(15);
+
     /// <summary>How long a link to reset a password works, unless it is used before that.</summary>
     public TimeSpan ResetLinksLastFor { get; set; } = TimeSpan.FromHours(1);
 

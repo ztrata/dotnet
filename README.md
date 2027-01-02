@@ -2,7 +2,7 @@
 
 **Ztrata** is a batteries-included web framework built on ASP.NET Core—a web ecosystem full of delightful tools that are supercharged for developer happiness and productivity.
 
-By replacing runtime reflection with a unified **C# Incremental Source Generator**, Ztrata delivers the expressive, convention-over-configuration developer experience of frameworks like Laravel, Rails, or Next.js—while preserving ASP.NET Core’s raw speed.
+By replacing runtime reflection with a unified **C# Incremental Source Generator**, Ztrata delivers the expressive, convention-over-configuration developer experience of frameworks while preserving ASP.NET Core’s raw speed.
 
 ## Core Pillars
 
@@ -19,7 +19,7 @@ By replacing runtime reflection with a unified **C# Incremental Source Generator
 ## Examples
 
 - [CRM](samples/CRM) keeps track of companies and their contacts. It demonstrates file-based routes, request validation, and related database models with SQLite.
-- [HRM](samples/HRM) is an employee directory built with the React/Inertia pages template. It demonstrates account pages, email confirmation, and data scoped to the signed-in account.
+- [HRM](samples/HRM) is an account management sample built with the React/Inertia pages template. It demonstrates registration, email confirmation, profile settings, and passkeys.
 
 ## Quick Start
 
@@ -777,6 +777,92 @@ Links are encrypted with the same [keys](#keeping-users-signed-in) as the cookie
 
 In tests, [`FakeMail()`](https://www.nuget.org/packages/Ztrata.Mail) records the emails with links in `Sent`, but only once their job has run. The one that tells the old address is in `Queued`.
 
+### Passkeys
+
+Users can sign in with a passkey, such as a fingerprint, a face or a security key, instead of a password. Add a table for them to your `DbContext`, and then a [migration](#migrations):
+
+```csharp
+public DbSet<Passkey<User, int>> Passkeys => Set<Passkey<User, int>>(); // The type of the user's key
+```
+
+Set the domain that passkeys belong to in `Program.cs`. Otherwise, it is taken from the request's `Host` header. Passkeys stop working if the domain changes, so choose the one you want to keep:
+
+```csharp
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Services.Configure<IdentityPasskeyOptions>(passkeys => passkeys.ServerDomain = "example.com");
+}
+```
+
+Adding a passkey takes two requests, both from the same browser. The first gets options for the browser, and the second sends back the passkey that it made:
+
+```csharp
+// Routes/Passkeys/Options.cs → /passkeys/options
+[RequireRecentLogin]
+public static class Options
+{
+    public static Task<PasskeyOptions> Post([CurrentUser] User user, IPasskeys<User> passkeys) =>
+        passkeys.GetCreationOptionsAsync(user);
+}
+```
+
+```csharp
+// Routes/Passkeys/Index.cs → /passkeys
+public record NewPasskey([Required, MaxLength(100)] string Name, JsonElement Credential);
+
+[RequireRecentLogin]
+public static class Index
+{
+    public static Task<AuthResult> Post(NewPasskey body, [CurrentUser] User user, IPasskeys<User> passkeys) =>
+        passkeys.AddAsync(user, body.Credential, body.Name);
+}
+```
+
+```ts
+const post = (url: string, body = {}) =>
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+const options = await (await post('/passkeys/options')).json();
+const credential = await navigator.credentials.create({
+    publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+});
+await post('/passkeys', { name: 'My laptop', credential: credential.toJSON() });
+```
+
+Signing in works the same way, with `GetRequestOptionsAsync()` and `SignInAsync(credential)` on the server, and `parseRequestOptionsFromJSON` and `navigator.credentials.get` in the browser. Users don't have to enter their email.
+
+`ListAsync(user)`, `RenameAsync(user, id, name)` and `RemoveAsync(user, id)` are for a page where users manage their passkeys. A passkey can't be removed if it is the user's only way to sign in.
+
+Browsers only allow passkeys over HTTPS, or on `localhost`. The [HRM sample](samples/HRM) has all of the routes and pages.
+
+### Requiring a Recent Login
+
+Put `[RequireRecentLogin]` on routes that change how users sign in, or that do something else you want to be sure about. It includes `[Authorize]`, and only lets in users who signed in within the last 15 minutes:
+
+```csharp
+[RequireRecentLogin]
+public static class Security
+```
+
+Pages then redirect to `/confirm-password`, with the address of the page in `ReturnUrl`. Other requests get a 403. Make a page there that asks for the password again:
+
+```csharp
+// Routes/Confirm-Password.cs → /confirm-password
+public record LoginConfirmation([Required] string Password, string? ReturnUrl);
+
+[Authorize]
+public static class ConfirmPassword
+{
+    public static async Task<IResult> Post(LoginConfirmation body, [CurrentUser] User user, IAuthenticator<User> auth)
+    {
+        var result = await auth.ConfirmLoginAsync(user, body.Password);
+        return result.Succeeded ? TypedResults.LocalRedirect(body.ReturnUrl ?? "/") : result;
+    }
+}
+```
+
+To confirm with a passkey instead, get options with `GetRequestOptionsAsync(user)`, and call `ConfirmLoginAsync(user, credential)` on `IPasskeys<User>`.
+
 ### Wrong Passwords
 
 Five wrong passwords lock the account for five minutes. Someone can also try 20 times a minute from one IP address, and 20 times a minute for one email. After that, the response is a 429. Each server counts these attempts on its own.
@@ -803,6 +889,8 @@ options.UseAuthentication<User>(auth => auth.RememberFor = TimeSpan.FromDays(90)
 | `ConfirmEmailPath` | `/confirm-email` | The page that links to confirm an email open. |
 | `ResetLinksLastFor` | 1 hour | |
 | `ConfirmationLinksLastFor` | 1 day | |
+| `ConfirmLoginPath` | `/confirm-password` | The page to confirm a login on, for `[RequireRecentLogin]`. |
+| `RecentLoginsLastFor` | 15 minutes | How long after signing in users can open routes with `[RequireRecentLogin]`. |
 
 Passwords need at least 8 characters. To change that, or when accounts are locked, configure Identity after `AddZtrata`:
 

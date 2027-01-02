@@ -7,7 +7,6 @@ namespace Ztrata.Authentication;
 
 internal sealed class AccountLinks<TUser>(
     UserManager<TUser> users,
-    IAuthenticator<TUser> authenticator,
     IUniqueEmails<TUser> emails,
     IdentityErrorDescriber errors,
     LinkSender<TUser> sender,
@@ -149,7 +148,7 @@ internal sealed class AccountLinks<TUser>(
             var result = await users.ChangeEmailAsync(user, link.Email, await users.GenerateChangeEmailTokenAsync(user, link.Email));
             if (result.Succeeded && accessor.HttpContext is { } context)
             {
-                await AuthCookie.RefreshAsync(context, users, authenticator, user);
+                await AuthCookie.RefreshAsync(context, users, user, isRecentLogin: false);
             }
 
             return result;

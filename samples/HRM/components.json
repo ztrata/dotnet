@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "aliases": {
+    "components": "@/components",
+    "hooks": "@/hooks",
+    "lib": "@/lib",
+    "ui": "@/components/ui",
+    "utils": "@/lib/utils"
+  },
+  "registries": {
+    "@wirekyt": "https://wirekyt.com/react/r/{name}.json"
+  },
+  "rsc": false,
+  "style": "plain",
+  "tailwind": {
+    "baseColor": "neutral",
+    "css": "Resources/app.css",
+    "cssVariables": true
+  },
+  "tsx": true
+}
