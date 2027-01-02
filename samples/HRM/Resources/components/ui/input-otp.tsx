@@ -1,24 +1,30 @@
 "use client";
 
 import { wire } from "@wirekyt/react";
+import { useFieldContext } from "@wirekyt/react/field";
 import { PinInput } from "@wirekyt/react/pin-input";
 import { cn } from "cn";
 import { MinusIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
-const InputOTP = ({ className, children, ref, ...props }: ComponentProps<typeof PinInput.Root>) => (
-  <PinInput.Root
-    ref={ref}
-    data-slot="input-otp"
-    className={cn("disabled:cursor-not-allowed", className)}
-    {...props}
-  >
-    <PinInput.Control data-slot="input-otp-control" className="flex items-center gap-2 has-disabled:opacity-50">
-      {children}
-    </PinInput.Control>
-    <PinInput.HiddenInput />
-  </PinInput.Root>
-);
+const InputOTP = ({ className, children, ref, ...props }: ComponentProps<typeof PinInput.Root>) => {
+  const field = useFieldContext();
+
+  return (
+    <PinInput.Root
+      ref={ref}
+      field={field}
+      data-slot="input-otp"
+      className={cn("disabled:cursor-not-allowed", className)}
+      {...props}
+    >
+      <PinInput.Control data-slot="input-otp-control" className="flex items-center gap-2 has-disabled:opacity-50">
+        {children}
+      </PinInput.Control>
+      <PinInput.HiddenInput />
+    </PinInput.Root>
+  );
+};
 
 const InputOTPGroup = ({ className, ref, ...props }: ComponentProps<typeof wire.div>) => (
   <wire.div

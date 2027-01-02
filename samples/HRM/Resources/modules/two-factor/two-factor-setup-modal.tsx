@@ -1,10 +1,10 @@
 import { Form } from '@inertiajs/react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { renderSVG } from 'uqr';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError } from '@/components/ui/field';
-import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { InputOTP, InputOTPGroup, InputOTPLabel, InputOTPSlot } from '@/components/ui/input-otp';
 import { Spinner } from '@/components/ui/spinner';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { codeLength, isCompleteCode } from './authentication-code-input';
@@ -17,7 +17,6 @@ export function TwoFactorSetupModal({ onClose }: { onClose: () => void }) {
   const [loadError, setLoadError] = useState(false);
   const [code, setCode] = useState<string[]>([]);
   const [copiedText, copy] = useClipboard();
-  const codeErrorId = useId();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,23 +70,21 @@ export function TwoFactorSetupModal({ onClose }: { onClose: () => void }) {
                       value={code}
                       onValueChange={(details) => setCode(details.value)}
                       className="[&>[data-slot=input-otp-control]]:w-full"
-                      aria-label="Verification code"
                       disabled={processing}
-                      invalid={!!errors.code}
                       otp
                       autoFocus
                     >
+                      <InputOTPLabel className="sr-only">Verification code</InputOTPLabel>
                       {Array.from({ length: codeLength }, (_, index) => (
                         <InputOTPGroup key={index} className="flex-1">
                           <InputOTPSlot
                             index={index}
                             className="h-12 w-full"
-                            aria-describedby={errors.code ? codeErrorId : undefined}
                           />
                         </InputOTPGroup>
                       ))}
                     </InputOTP>
-                    <FieldError id={codeErrorId}>{errors.code}</FieldError>
+                    <FieldError>{errors.code}</FieldError>
                   </Field>
                   <FieldError>{errors.twoFactor ?? errors['']}</FieldError>
                   <Button type="submit" className="w-full" disabled={processing || !isCompleteCode(code)}>

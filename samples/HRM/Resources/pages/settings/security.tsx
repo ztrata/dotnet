@@ -41,9 +41,9 @@ export default function Security({ passkeys, status, twoFactorEnabled }: Props) 
         </p>
       )}
 
-      <Panel aria-labelledby="security-password">
+      <Panel>
         <PanelHeader>
-          <PanelTitle id="security-password">Update password</PanelTitle>
+          <PanelTitle>Update password</PanelTitle>
           <PanelDescription>Use a long, unique password to secure your account.</PanelDescription>
         </PanelHeader>
 
@@ -67,33 +67,33 @@ export default function Security({ passkeys, status, twoFactorEnabled }: Props) 
             <>
               <PanelBody>
                 <PanelRow>
-                  <Label htmlFor="currentPassword">Current password</Label>
-                  <Field invalid={!!errors.currentPassword}>
-                    <PasswordInput
-                      id="currentPassword"
-                      ref={currentPasswordInput}
-                      name="currentPassword"
-                      autoComplete="current-password"
-                      aria-describedby={errors.currentPassword ? 'current-password-error' : undefined}
-                      required
-                    />
-                    <FieldError id="current-password-error">{errors.currentPassword}</FieldError>
+                  <Field invalid={!!errors.currentPassword} className="contents *:w-auto">
+                    <Label>Current password</Label>
+                    <div className="flex flex-col gap-2">
+                      <PasswordInput
+                        ref={currentPasswordInput}
+                        name="currentPassword"
+                        autoComplete="current-password"
+                        required
+                      />
+                      <FieldError>{errors.currentPassword}</FieldError>
+                    </div>
                   </Field>
                 </PanelRow>
 
                 <PanelRow>
-                  <Label htmlFor="newPassword">New password</Label>
-                  <Field invalid={!!(errors.newPassword ?? errors[''])}>
-                    <PasswordInput
-                      id="newPassword"
-                      ref={passwordInput}
-                      name="newPassword"
-                      autoComplete="new-password"
-                      aria-describedby={errors.newPassword || errors[''] ? 'new-password-error' : undefined}
-                      minLength={8}
-                      required
-                    />
-                    <FieldError id="new-password-error">{errors.newPassword ?? errors['']}</FieldError>
+                  <Field invalid={!!(errors.newPassword ?? errors[''])} className="contents *:w-auto">
+                    <Label>New password</Label>
+                    <div className="flex flex-col gap-2">
+                      <PasswordInput
+                        ref={passwordInput}
+                        name="newPassword"
+                        autoComplete="new-password"
+                        minLength={8}
+                        required
+                      />
+                      <FieldError>{errors.newPassword ?? errors['']}</FieldError>
+                    </div>
                   </Field>
                 </PanelRow>
               </PanelBody>

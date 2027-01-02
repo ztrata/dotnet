@@ -29,7 +29,7 @@ export function DeleteUser() {
     <div className="space-y-6">
       <Dialog open={open} onOpenChange={({ open }) => setOpen(open)}>
         <Alert variant="destructive">
-          <CircleAlertIcon aria-hidden="true" />
+          <CircleAlertIcon />
           <AlertTitle>Delete account?</AlertTitle>
           <AlertDescription>You are about to permanently delete your account and its passkeys.</AlertDescription>
           <AlertAction>
@@ -73,14 +73,12 @@ export function DeleteUser() {
               <>
                 <Field invalid={!!(errors.password ?? errors[''])}>
                   <Label
-                    htmlFor="delete-account-password"
                     className="sr-only"
                   >
                     Password
                   </Label>
 
                   <PasswordInput
-                    id="delete-account-password"
                     name="password"
                     ref={passwordInput}
                     placeholder="Password"

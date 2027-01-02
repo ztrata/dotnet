@@ -24,7 +24,7 @@ export function TwoFactorRecoveryCodes() {
     <Dialog open={open} onOpenChange={({ open }) => setOpen(open)}>
       <Item>
         <ItemMedia variant="icon">
-          <KeyRound className="size-5" aria-hidden="true" />
+          <KeyRound className="size-5" />
         </ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle>Recovery codes</ItemTitle>

@@ -75,7 +75,7 @@ function NavigationMenuTrigger({
       className={cn(navigationMenuTriggerStyle(), "group", className)}
       {...props}
     >
-      {children} <ChevronDownIcon className="ml-1.5 size-3.5 text-muted-foreground transition duration-300 group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180" aria-hidden="true" />
+      {children} <ChevronDownIcon className="ml-1.5 size-3.5 text-muted-foreground transition duration-300 group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180" />
     </NavigationMenuPrimitive.Trigger>
   );
 }

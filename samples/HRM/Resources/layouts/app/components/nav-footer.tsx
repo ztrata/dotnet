@@ -36,7 +36,7 @@ export function NavFooter({
                 }
               >
                 {item.icon && (
-                  <item.icon className="h-5 w-5" aria-hidden="true" />
+                  <item.icon className="h-5 w-5" />
                 )}
                 <span className="[[data-slot='sidebar'][data-collapsible='icon']_&]:sr-only">
                   {item.title}

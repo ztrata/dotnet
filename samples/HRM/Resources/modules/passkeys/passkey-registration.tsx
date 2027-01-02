@@ -89,9 +89,8 @@ export function PasskeyRegistration({ onSuccess }: Props) {
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <Field invalid={!!error}>
-            <Label htmlFor="passkey-name">Passkey name</Label>
+            <Label>Passkey name</Label>
             <Input
-              id="passkey-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}

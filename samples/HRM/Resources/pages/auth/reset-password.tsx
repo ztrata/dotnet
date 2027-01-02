@@ -25,9 +25,8 @@ export default function ResetPassword({ token }: Props) {
           {({ processing, errors }) => (
             <div className="grid gap-4">
               <Field invalid={!!errors.password} className="gap-1">
-                <Label htmlFor="password">Password</Label>
+                <Label>Password</Label>
                 <PasswordInput
-                  id="password"
                   name="password"
                   autoComplete="new-password"
                   className="mt-1 block w-full"

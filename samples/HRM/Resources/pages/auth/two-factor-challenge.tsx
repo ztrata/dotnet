@@ -36,21 +36,19 @@ export default function TwoFactorChallenge() {
           <>
             {useRecoveryCode ? (
               <Field invalid={!!errors.recoveryCode}>
-                <Label htmlFor="recovery-code">Recovery code</Label>
+                <Label>Recovery code</Label>
                 <Input
-                  id="recovery-code"
                   name="recoveryCode"
                   value={recoveryCode}
                   onChange={(event) => setRecoveryCode(event.target.value)}
                   autoComplete="off"
                   spellCheck={false}
-                  aria-describedby={errors.recoveryCode ? 'recovery-code-error' : undefined}
                   maxLength={32}
                   autoFocus
                   required
                   disabled={processing}
                 />
-                <FieldError id="recovery-code-error">{errors.recoveryCode}</FieldError>
+                <FieldError>{errors.recoveryCode}</FieldError>
               </Field>
             ) : (
               <AuthenticationCodeInput value={code} onChange={setCode} error={errors.code} disabled={processing} />

@@ -22,9 +22,8 @@ export default function Register() {
           <>
             <div className="grid gap-4">
               <Field invalid={!!errors.name} className="gap-1">
-                <Label htmlFor="name">Name</Label>
+                <Label>Name</Label>
                 <Input
-                  id="name"
                   type="text"
                   required
                   autoFocus
@@ -37,9 +36,8 @@ export default function Register() {
               </Field>
 
               <Field invalid={!!errors.email}>
-                <Label htmlFor="email">Email address</Label>
+                <Label>Email address</Label>
                 <Input
-                  id="email"
                   type="email"
                   required
                   tabIndex={2}
@@ -51,9 +49,8 @@ export default function Register() {
               </Field>
 
               <Field invalid={!!errors.password} className="gap-1">
-                <Label htmlFor="password">Password</Label>
+                <Label>Password</Label>
                 <PasswordInput
-                  id="password"
                   required
                   tabIndex={3}
                   autoComplete="new-password"

@@ -30,9 +30,8 @@ export default function Login({ status }: Props) {
           <>
             <div className="grid gap-4">
               <Field invalid={!!errors.email} className="gap-1">
-                <Label htmlFor="email">Email address</Label>
+                <Label>Email address</Label>
                 <Input
-                  id="email"
                   type="email"
                   name="email"
                   required
@@ -46,7 +45,7 @@ export default function Login({ status }: Props) {
 
               <Field invalid={!!errors.password} className="gap-1">
                 <div className="flex items-center">
-                  <Label htmlFor="password">Password</Label>
+                  <Label>Password</Label>
                   <TextLink
                     href="/forgot-password"
                     className="ml-auto text-sm"
@@ -56,7 +55,6 @@ export default function Login({ status }: Props) {
                   </TextLink>
                 </div>
                 <PasswordInput
-                  id="password"
                   name="password"
                   required
                   tabIndex={2}
@@ -68,7 +66,6 @@ export default function Login({ status }: Props) {
 
               <div className="flex items-center space-x-3">
                 <Checkbox
-                  id="remember"
                   name="remember"
                   value="true"
                   tabIndex={3}

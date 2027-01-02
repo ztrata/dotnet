@@ -23,7 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Field, FieldError } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useInitials } from '@/hooks/use-initials';
@@ -65,7 +65,7 @@ export default function General({ name, email, emailConfirmed, status }: Props) 
       <Dialog open={changingEmail} onOpenChange={({ open }) => setChangingEmail(open)}>
         <Panel>
           <PanelHeader>
-            <PanelTitle id="profile-details">Details</PanelTitle>
+            <PanelTitle>Details</PanelTitle>
             <PanelDescription>Personal account information.</PanelDescription>
           </PanelHeader>
 
@@ -74,21 +74,15 @@ export default function General({ name, email, emailConfirmed, status }: Props) 
               <>
                 <PanelBody>
                   <PanelRow>
-                    <div className="space-y-1">
-                      <Label htmlFor="name">Full name</Label>
-                      <p id="name-description" className="text-sm text-muted-foreground">Displayed on your account.</p>
-                    </div>
-                    <Field invalid={!!(errors.name ?? errors[''])}>
-                      <Input
-                        id="name"
-                        name="name"
-                        defaultValue={name}
-                        autoComplete="name"
-                        aria-describedby={(errors.name ?? errors['']) ? 'name-description name-error' : 'name-description'}
-                        required
-                        maxLength={100}
-                      />
-                      <FieldError>{errors.name ?? errors['']}</FieldError>
+                    <Field invalid={!!(errors.name ?? errors[''])} className="contents">
+                      <div className="space-y-1">
+                        <Label>Full name</Label>
+                        <FieldDescription className="block leading-normal">Displayed on your account.</FieldDescription>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Input name="name" defaultValue={name} autoComplete="name" required maxLength={100} />
+                        <FieldError>{errors.name ?? errors['']}</FieldError>
+                      </div>
                     </Field>
                   </PanelRow>
 
@@ -107,7 +101,7 @@ export default function General({ name, email, emailConfirmed, status }: Props) 
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="min-w-0 flex-1 rounded-lg border border-border px-2.5 py-1.5 text-sm break-all">{email}</span>
-                        <DialogTrigger aria-label="Change email address" render={<Button variant="outline" type="button" />}>
+                        <DialogTrigger render={<Button variant="outline" type="button" />}>
                           Change
                         </DialogTrigger>
                       </div>
@@ -145,9 +139,8 @@ export default function General({ name, email, emailConfirmed, status }: Props) 
             {({ processing, errors }) => (
               <>
                 <Field invalid={!!errors.email}>
-                  <Label htmlFor="new-email">New email address</Label>
+                  <Label>New email address</Label>
                   <Input
-                    id="new-email"
                     name="email"
                     type="email"
                     autoComplete="email"
@@ -157,9 +150,8 @@ export default function General({ name, email, emailConfirmed, status }: Props) 
                   <FieldError>{errors.email}</FieldError>
                 </Field>
                 <Field invalid={!!(errors.currentPassword ?? errors[''])}>
-                  <Label htmlFor="email-password">Current password</Label>
+                  <Label>Current password</Label>
                   <PasswordInput
-                    id="email-password"
                     name="currentPassword"
                     autoComplete="current-password"
                     required
@@ -176,9 +168,9 @@ export default function General({ name, email, emailConfirmed, status }: Props) 
         </DialogContent>
       </Dialog>
 
-      <Panel aria-labelledby="profile-preferences">
+      <Panel>
         <PanelHeader>
-          <PanelTitle id="profile-preferences">Preferences</PanelTitle>
+          <PanelTitle>Preferences</PanelTitle>
         </PanelHeader>
         <PanelBody>
           <PanelRow>

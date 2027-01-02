@@ -1,8 +1,17 @@
 import { cn } from 'cn';
 import type { ComponentProps } from 'react';
+import { createContext, useContext, useId } from 'react';
+
+const PanelTitleId = createContext<string | undefined>(undefined);
 
 function Panel({ className, ...props }: ComponentProps<'section'>) {
-  return <section data-slot="panel" className={cn('rounded-3xl bg-muted p-1', className)} {...props} />;
+  const titleId = useId();
+
+  return (
+    <PanelTitleId.Provider value={titleId}>
+      <section data-slot="panel" aria-labelledby={titleId} className={cn('rounded-3xl bg-muted p-1', className)} {...props} />
+    </PanelTitleId.Provider>
+  );
 }
 
 function PanelHeader({ className, ...props }: ComponentProps<'header'>) {
@@ -10,7 +19,9 @@ function PanelHeader({ className, ...props }: ComponentProps<'header'>) {
 }
 
 function PanelTitle({ className, ...props }: ComponentProps<'h2'>) {
-  return <h2 data-slot="panel-title" className={cn('text-sm font-semibold', className)} {...props} />;
+  const titleId = useContext(PanelTitleId);
+
+  return <h2 data-slot="panel-title" id={titleId} className={cn('text-sm font-semibold', className)} {...props} />;
 }
 
 function PanelDescription({ className, ...props }: ComponentProps<'p'>) {

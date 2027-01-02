@@ -22,9 +22,8 @@ export default function ForgotPassword({ sent }: { sent: boolean }) {
           {({ processing, errors }) => (
             <>
               <Field invalid={!!errors.email} className="gap-1">
-                <Label htmlFor="email">Email address</Label>
+                <Label>Email address</Label>
                 <Input
-                  id="email"
                   type="email"
                   name="email"
                   autoComplete="off"

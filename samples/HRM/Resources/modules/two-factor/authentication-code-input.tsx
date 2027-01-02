@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { Field, FieldError } from '@/components/ui/field';
 import { InputOTP, InputOTPGroup, InputOTPLabel, InputOTPSlot } from '@/components/ui/input-otp';
 
@@ -14,8 +13,6 @@ export function AuthenticationCodeInput({ value, onChange, error, disabled }: {
   error?: string;
   disabled: boolean;
 }) {
-  const errorId = useId();
-
   return (
     <Field invalid={!!error} className="items-center gap-3 text-center">
       <InputOTP
@@ -23,18 +20,17 @@ export function AuthenticationCodeInput({ value, onChange, error, disabled }: {
         value={value}
         onValueChange={({ value }) => onChange(value)}
         disabled={disabled}
-        invalid={!!error}
         otp
         autoFocus
       >
         <InputOTPLabel className="sr-only">Authentication code</InputOTPLabel>
         <InputOTPGroup>
           {Array.from({ length: codeLength }, (_, index) => (
-            <InputOTPSlot key={index} index={index} aria-describedby={error ? errorId : undefined} />
+            <InputOTPSlot key={index} index={index} />
           ))}
         </InputOTPGroup>
       </InputOTP>
-      <FieldError id={errorId}>{error}</FieldError>
+      <FieldError>{error}</FieldError>
     </Field>
   );
 }

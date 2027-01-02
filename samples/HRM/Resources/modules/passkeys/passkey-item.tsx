@@ -39,7 +39,7 @@ export function PasskeyItem({ passkey, onDelete }: Props) {
   return (
     <Item>
       <ItemMedia variant="icon">
-        <KeyRound className="size-5" aria-hidden="true" />
+        <KeyRound className="size-5" />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{passkey.name}</ItemTitle>

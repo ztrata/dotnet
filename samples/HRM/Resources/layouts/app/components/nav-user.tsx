@@ -46,7 +46,6 @@ export function NavUser() {
           >
             <UserInfo user={auth.user} />
             <ChevronsUpDown
-              aria-hidden="true"
               className="ml-auto size-4 [[data-slot='sidebar'][data-collapsible='icon']_&]:hidden"
             />
           </DropdownMenuTrigger>

@@ -36,9 +36,9 @@ export function ManagePasskeys({ passkeys }: ManagePasskeysProps) {
   };
 
   return (
-    <Panel aria-labelledby="security-passkeys">
+    <Panel>
       <PanelHeader>
-        <PanelTitle id="security-passkeys">Passkeys</PanelTitle>
+        <PanelTitle>Passkeys</PanelTitle>
         <PanelDescription>Manage your passkeys for passwordless sign-in.</PanelDescription>
       </PanelHeader>
 
@@ -54,7 +54,7 @@ export function ManagePasskeys({ passkeys }: ManagePasskeysProps) {
           </ItemGroup>
         ) : (
           <Empty>
-            <EmptyMedia><KeyRound aria-hidden="true" /></EmptyMedia>
+            <EmptyMedia><KeyRound /></EmptyMedia>
             <div className="space-y-1">
               <EmptyTitle>No passkeys yet</EmptyTitle>
               <EmptyDescription>Add a passkey to sign in without a password.</EmptyDescription>

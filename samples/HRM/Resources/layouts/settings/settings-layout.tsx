@@ -39,7 +39,7 @@ export function SettingsLayout({ children }: PropsWithChildren) {
                 className={cn('justify-start gap-2 px-3 text-sm', active ? 'bg-muted' : 'text-muted-foreground')}
                 render={<Link href={href} aria-current={active ? 'page' : undefined} />}
               >
-                <Icon aria-hidden="true" />
+                <Icon />
                 {title}
               </Button>
             );

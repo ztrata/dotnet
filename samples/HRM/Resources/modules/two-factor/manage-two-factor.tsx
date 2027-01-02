@@ -12,9 +12,9 @@ export function ManageTwoFactor({ enabled }: { enabled: boolean }) {
   const [showSetup, setShowSetup] = useState(false);
 
   return (
-    <Panel aria-labelledby="security-two-factor">
+    <Panel>
       <PanelHeader>
-        <PanelTitle id="security-two-factor">Two-factor authentication</PanelTitle>
+        <PanelTitle>Two-factor authentication</PanelTitle>
         {enabled && (
           <PanelDescription>Password sign-in requires an authenticator code or a recovery code.</PanelDescription>
         )}
@@ -26,7 +26,7 @@ export function ManageTwoFactor({ enabled }: { enabled: boolean }) {
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <ShieldCheck aria-hidden="true" />
+                <ShieldCheck />
               </EmptyMedia>
               <EmptyTitle>Two-factor authentication is off</EmptyTitle>
               <EmptyDescription>Add a code from an authenticator app to password sign-in.</EmptyDescription>

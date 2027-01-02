@@ -11,11 +11,11 @@ import {
 } from "lucide-react";
 
 const icons = {
-  error: <OctagonXIcon aria-hidden="true" className="size-4 text-destructive-foreground" />,
-  info: <InfoIcon aria-hidden="true" className="size-4 text-muted-foreground" />,
-  loading: <Loader2Icon aria-hidden="true" className="size-4 animate-spin text-muted-foreground" />,
-  success: <CircleCheckIcon aria-hidden="true" className="size-4 text-blue-500" />,
-  warning: <TriangleAlertIcon aria-hidden="true" className="size-4 text-orange-500" />,
+  error: <OctagonXIcon className="size-4 text-destructive-foreground" />,
+  info: <InfoIcon className="size-4 text-muted-foreground" />,
+  loading: <Loader2Icon className="size-4 animate-spin text-muted-foreground" />,
+  success: <CircleCheckIcon className="size-4 text-blue-500" />,
+  warning: <TriangleAlertIcon className="size-4 text-orange-500" />,
 } as const;
 
 const toaster = createToaster({
@@ -63,7 +63,7 @@ const Toaster = () => (
           )}
         </div>
         <Toast.CloseTrigger className="shrink-0 rounded-md p-0.5 text-muted-foreground opacity-70 transition-opacity hover:text-foreground hover:opacity-100">
-          <XIcon aria-hidden="true" className="size-4" />
+          <XIcon className="size-4" />
         </Toast.CloseTrigger>
       </Toast.Root>
     )}

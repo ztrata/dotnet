@@ -34,9 +34,8 @@ export default function ConfirmPassword({ returnUrl, hasPasskeys }: Props) {
         {({ processing, errors }) => (
           <div className="space-y-6">
             <Field invalid={!!errors.password}>
-              <Label htmlFor="password">Password</Label>
+              <Label>Password</Label>
               <PasswordInput
-                id="password"
                 name="password"
                 placeholder="Password"
                 autoComplete="current-password"
