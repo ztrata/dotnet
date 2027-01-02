@@ -1,3 +1,4 @@
+using System.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -22,6 +23,8 @@ internal sealed class DatabaseDriver<TContext>(
 
     public async Task EnqueueAsync(JobMessage job, TimeSpan delay, CancellationToken cancellationToken)
     {
+        // Otherwise, the connection could join a transaction of the caller, and the job would be lost if that is rolled back.
+        using var noTransaction = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
         await using var scope = scopes.CreateAsyncScope();
         var db = GetContext(scope);
         db.Add(QueuedJob.Create(job, signal.GetTimeAfter(delay)));
@@ -171,12 +174,17 @@ internal sealed class DatabaseDriver<TContext>(
                     CancellationToken.None);
             if (claimed > 0)
             {
-                var job = await jobs.SingleAsync(job => job.Id == candidate.Id, CancellationToken.None);
-                return (new(job.ToMessage(), token) { Waited = now - candidate.AvailableAt }, TimeSpan.Zero);
+                // The update may have waited for a lock until the reservation was over, so that another server can take the job,
+                // or already did. If it is still there, it is due again and can be claimed like any other.
+                var job = await jobs.SingleOrDefaultAsync(job => job.Id == candidate.Id && job.Token == token, CancellationToken.None);
+                if (job is not null && job.AvailableAt > signal.Now)
+                {
+                    return (new(job.ToMessage(), token) { Waited = now - candidate.AvailableAt }, TimeSpan.Zero);
+                }
             }
         }
 
-        // Other servers took all of them, so there may be more.
+        // None of them could be kept, mostly because other servers took them, so there may be more.
         return (null, TimeSpan.Zero);
     }
 

@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Transactions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Ztrata.Runtime.Tests;
@@ -102,6 +105,50 @@ public abstract class DatabaseDriverTests(TestDatabase database) : StoredQueueDr
         await AssertNothingToClaimAsync();
         Assert.Equal(0, await Server.UseDbAsync(static db => db.Set<QueuedJob>().CountAsync(Token)));
         Assert.Equal(0, await Server.UseDbAsync(static db => db.Orders.CountAsync(Token)));
+    }
+
+    [Fact]
+    public async Task Dispatched_Job_Is_Kept_When_The_Transaction_Around_It_Is_Rolled_Back()
+    {
+        using (new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+        {
+            await Driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
+        }
+
+        Assert.Equal("a", (await ClaimAsync()).Job.Id);
+    }
+
+    [Fact]
+    public async Task Job_Is_Not_Claimed_With_A_Reservation_That_Ran_Out_While_Waiting_For_A_Lock()
+    {
+        var reservation = TimeSpan.FromSeconds(1);
+        var server = AddServer(interceptor: new FirstClaimInterceptor { Before = () => Task.Delay(reservation * 1.5, Token) });
+        await Driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
+
+        var claim = await server.Driver.ClaimAsync(reservation, Token);
+        var now = DateTime.UtcNow;
+
+        Assert.Equal("a", claim.Job.Id);
+        Assert.True(await Server.UseDbAsync(db => db.Set<QueuedJob>().AnyAsync(job => job.AvailableAt > now, Token)));
+    }
+
+    [Fact]
+    public async Task Job_That_Another_Server_Took_Over_During_The_Claim_Is_Left_To_It()
+    {
+        JobClaim? taken = null;
+        var server = AddServer(interceptor: new FirstClaimInterceptor
+        {
+            After = async () => taken = await Driver.ClaimAsync(Reservation, Token),
+        });
+        await Driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var claiming = server.Driver.ClaimAsync(TimeSpan.FromMilliseconds(100), timeout.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => claiming);
+        Assert.NotNull(taken);
+        Assert.True(await Driver.ExtendAsync(taken, Reservation, Token));
     }
 
     [Fact]
@@ -254,10 +301,49 @@ public abstract class DatabaseDriverTests(TestDatabase database) : StoredQueueDr
         Assert.Equal(0, await Server.UseDbAsync(static db => db.Set<QueuedJob>().CountAsync(Token)));
     }
 
-    private TestServer AddServer(Action<DatabaseQueueOptions>? configure = null, bool retry = false)
+    private TestServer AddServer(Action<DatabaseQueueOptions>? configure = null, bool retry = false, IInterceptor? interceptor = null)
     {
-        var server = new TestServer(database, configure, retry: retry);
+        var server = new TestServer(database, configure, retry: retry, interceptor: interceptor);
         _servers.Add(server);
         return server;
+    }
+
+    /// <summary>Holds up the first claim of a server, before or after it updates the job.</summary>
+    private sealed class FirstClaimInterceptor : DbCommandInterceptor
+    {
+        private int _before;
+        private int _after;
+
+        public Func<Task> Before { get; init; } = static () => Task.CompletedTask;
+
+        public Func<Task> After { get; init; } = static () => Task.CompletedTask;
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.CommandSource == CommandSource.ExecuteUpdate && Interlocked.Exchange(ref _before, 1) == 0)
+            {
+                await Before();
+            }
+
+            return result;
+        }
+
+        public override async ValueTask<int> NonQueryExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.CommandSource == CommandSource.ExecuteUpdate && Interlocked.Exchange(ref _after, 1) == 0)
+            {
+                await After();
+            }
+
+            return result;
+        }
     }
 }

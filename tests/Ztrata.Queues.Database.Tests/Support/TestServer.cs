@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -16,13 +17,21 @@ public sealed class TestServer : IAsyncDisposable
         TestDatabase database,
         Action<DatabaseQueueOptions>? configure = null,
         Action<QueueOptions>? configureQueue = null,
-        bool retry = false)
+        bool retry = false,
+        IInterceptor? interceptor = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.AddZtrata(options => options
-            .UseData<ShopDb>(db => database.Configure(db, retry))
+            .UseData<ShopDb>(db =>
+            {
+                database.Configure(db, retry);
+                if (interceptor is not null)
+                {
+                    db.AddInterceptors(interceptor);
+                }
+            })
             .UseQueue(configureQueue)
             .WithDatabase<ShopDb>(queue =>
             {
