@@ -1369,15 +1369,15 @@ dotnet watch
 
 Open `http://localhost:5080`. In development, the app applies the included SQLite migrations on startup. Confirmation and password reset emails appear as HTML files in `.ztrata/mail/`. If you change the development URL, update `Mail:BaseUrl` in `appsettings.Development.json` so email links open the right address.
 
-The routes in `Routes/` and pages in `Resources/pages/auth/` and `Resources/pages/settings/` are yours to edit. `Ztrata.Authentication` handles passwords, cookies, account-link tokens, passkeys, and two-factor authentication. The starter defaults to React. Use `ztrata new MyApp --inertia svelte --auth` for Svelte.
+The routes in `Routes/` and pages in `Resources/pages/auth/` and `Resources/pages/settings/` are yours to edit. `Ztrata.Authentication` handles passwords, cookies, account-link tokens, passkeys, and two-factor authentication. The starter defaults to React. Use `ztrata new MyApp --inertia vue --auth` for Vue or `ztrata new MyApp --inertia svelte --auth` for Svelte.
 
 For deployment, configure `Mail:BaseUrl`, `Mail:From`, and [SMTP](#mail), then [apply the migrations](#deploying) before starting the app.
 
-To add the same flow to an existing React/Inertia app:
+To add the same flow to an existing Inertia app:
 
 1. Add `Ztrata.Authentication` and `Ztrata.Data.Migrations`. Add a model that inherits from `Authenticatable<User>` to your existing `DbContext`, or follow the [database setup](#database-models) to add a context.
 2. Add `.UseAuthentication<User>()` and `.UseMail()` to your `AddZtrata` options. Configure mail as above and set the development base URL to match your app.
-3. Copy the account routes and React frontend from a generated starter, including its shared Inertia props. Update the C# namespaces and model references to match your app, add the starter's passkey and two-factor entities to your context, and add navigation to `/register`, `/login`, and `/settings/general`.
+3. Copy the account routes and frontend from a starter generated for your framework, including its shared Inertia props. Update the C# namespaces and model references to match your app, add the starter's passkey and two-factor entities to your context, and add navigation to `/register`, `/login`, and `/settings/general`.
 4. Create a migration for your context with `ztrata make:migration AddAccounts`, then apply it with `ztrata migrate`. See [Authentication](#authentication) for the underlying APIs.
 
 Routes handle `GET` unless you pass `--methods`. Parameters named `Id`, or ending in `Id`, start out as an `int`, and others as a `string`. Keep the quotes around paths with `[ ]`, since some shells treat brackets as a pattern.

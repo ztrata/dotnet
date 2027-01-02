@@ -1,11 +1,11 @@
-#if (accountAuth)
+#if (auth)
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ZtrataApp.Data;
 
 #endif
 var builder = WebApplication.CreateBuilder(args);
-#if (accountAuth)
+#if (auth)
 builder.AddZtrata(options => options
     .UseData<AppDb>(db => db.UseSqlite(builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=app.db"))
     .MigrateAtStartup()
@@ -41,7 +41,7 @@ builder.AddZtrata(options => options.UseInertia());
 #endif
 
 var app = builder.Build();
-#if (accountAuth)
+#if (auth)
 app.Use(async (context, next) =>
 {
     // Account pages can contain private details or a link token. Keep the referrer

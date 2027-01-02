@@ -4,7 +4,7 @@ namespace ZtrataApp.Routes;
 
 public static class HomeIndex
 {
-#if (accountAuth)
+#if (auth)
     public static InertiaResult Get(HttpContext context) =>
         Inertia.Render("welcome", new { SignedIn = context.User.Identity?.IsAuthenticated == true });
 #else

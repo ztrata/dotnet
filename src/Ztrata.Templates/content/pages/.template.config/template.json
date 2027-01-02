@@ -13,8 +13,7 @@
     "auth": {
       "type": "parameter",
       "datatype": "bool",
-      "description": "Add account settings, passkeys, two-factor authentication, and a SQLite database (React or Svelte).",
-      "isEnabled": "(inertia == \"react\" || inertia == \"svelte\")",
+      "description": "Add account settings, passkeys, two-factor authentication, and a SQLite database.",
       "defaultValue": "false"
     },
     "reactAuth": {
@@ -25,9 +24,9 @@
       "type": "computed",
       "value": "(auth && inertia == \"svelte\")"
     },
-    "accountAuth": {
+    "vueAuth": {
       "type": "computed",
-      "value": "(auth && (inertia == \"react\" || inertia == \"svelte\"))"
+      "value": "(auth && inertia == \"vue\")"
     },
     "inertia": {
       "type": "parameter",
@@ -60,11 +59,19 @@
       }]
     },
     {
-      "condition": "accountAuth",
+      "condition": "auth",
       "source": "./auth/",
-      "modifiers": [{ "condition": "svelteAuth", "exclude": ["Resources/**", "package.json"] }]
+      "modifiers": [{ "condition": "(!reactAuth)", "exclude": ["Resources/**", "package.json"] }]
     },
-    { "condition": "(inertia == \"vue\")", "source": "./frontends/vue/" },
+    {
+      "condition": "(inertia == \"vue\")",
+      "source": "./frontends/vue/",
+      "modifiers": [{
+        "condition": "vueAuth",
+        "exclude": ["package.json", "Resources/app.ts", "Resources/components/sections/hero/**", "Resources/pages/home.vue"]
+      }]
+    },
+    { "condition": "vueAuth", "source": "./frontends/vue-auth/" },
     {
       "condition": "(inertia == \"svelte\")",
       "source": "./frontends/svelte/",
