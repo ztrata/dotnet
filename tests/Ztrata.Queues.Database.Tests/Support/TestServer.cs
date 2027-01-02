@@ -57,5 +57,14 @@ public sealed class TestServer : IAsyncDisposable
 
     public Task<FailedJob[]> GetFailedAsync() => UseDbAsync(static db => db.Set<FailedJob>().ToArrayAsync());
 
-    public ValueTask DisposeAsync() => App.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        // Disposing alone does not wait for the worker, which could then still have the database open when a test deletes it.
+        if (App.Lifetime.ApplicationStarted.IsCancellationRequested)
+        {
+            await App.StopAsync();
+        }
+
+        await App.DisposeAsync();
+    }
 }
