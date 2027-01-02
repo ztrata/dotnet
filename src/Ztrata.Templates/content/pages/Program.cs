@@ -1,4 +1,5 @@
 #if (reactAuth)
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ZtrataApp.Data;
 
@@ -15,6 +16,16 @@ builder.AddZtrata(options => options
     {
         inertia.Vite.Entry = "Resources/app.tsx";
         inertia.Vite.ReactRefresh = true;
+        inertia.Share(async context =>
+        {
+            var users = context.RequestServices.GetRequiredService<UserManager<User>>();
+            var user = await users.GetUserAsync(context.User);
+            return new
+            {
+                Auth = new { User = user is null ? null : new { user.Id, user.Name, user.Email } },
+                SidebarOpen = context.Request.Cookies["sidebar_state"] != "false",
+            };
+        });
     }));
 #else
 builder.AddZtrata(options => options.UseInertia(inertia =>

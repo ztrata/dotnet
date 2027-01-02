@@ -7,16 +7,21 @@ namespace ZtrataApp.Routes;
 
 public static class Login
 {
-    public static InertiaResult Get(string? status) => Inertia.Render("auth/login", new { Status = status });
+  public static InertiaResult Get(string? status) => Inertia.Render("auth/login", new { Status = status });
 
-    public static async Task<IResult> Post(Credentials body, IAuthenticator<User> auth)
+  public static async Task<IResult> Post(Credentials body, IAuthenticator<User> auth)
+  {
+    var result = await auth.SignInAsync(body.Email, body.Password, body.Remember);
+    if (result.RequiresTwoFactor)
     {
-        var result = await auth.SignInAsync(body.Email, body.Password, body.Remember);
-        return result.Succeeded ? TypedResults.Redirect("/profile") : result;
+      return TypedResults.Redirect("/two-factor/login");
     }
 
-    public sealed record Credentials(
-        [Required, EmailAddress, MaxLength(256)] string Email,
-        [Required] string Password,
-        bool Remember);
+    return result.Succeeded ? TypedResults.Redirect("/settings/general") : result;
+  }
+
+  public sealed record Credentials(
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [Required] string Password,
+    bool Remember);
 }

@@ -13,7 +13,7 @@
     "auth": {
       "type": "parameter",
       "datatype": "bool",
-      "description": "Add account pages and a SQLite database (React only).",
+      "description": "Add account settings, passkeys, two-factor authentication, and a SQLite database (React only).",
       "isEnabled": "(inertia == \"react\")",
       "defaultValue": "false"
     },
@@ -41,7 +41,15 @@
     {
       "condition": "(inertia == \"react\")",
       "source": "./frontends/react/",
-      "modifiers": [{ "condition": "reactAuth", "exclude": ["Resources/pages/home.tsx"] }]
+      "modifiers": [{
+        "condition": "reactAuth",
+        "exclude": [
+          "package.json",
+          "Resources/app.tsx",
+          "Resources/components/sections/hero.tsx",
+          "Resources/pages/home.tsx"
+        ]
+      }]
     },
     { "condition": "reactAuth", "source": "./auth/" },
     { "condition": "(inertia == \"vue\")", "source": "./frontends/vue/" },

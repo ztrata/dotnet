@@ -6,10 +6,10 @@ namespace ZtrataApp.Routes;
 
 public static class Logout
 {
-    [Authorize]
-    public static async Task<IResult> Post(IAuthenticator<User> auth)
-    {
-        await auth.SignOutAsync();
-        return TypedResults.Redirect("/");
-    }
+  [Authorize]
+  public static async Task<IResult> Post(IAuthenticator<User> auth)
+  {
+    await auth.SignOutAsync();
+    return TypedResults.Redirect("/");
+  }
 }
