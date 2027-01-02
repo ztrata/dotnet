@@ -45,6 +45,7 @@
   "sources": [
     { "modifiers": [{ "exclude": ["frontends/**", "auth/**"] }] },
     { "source": "./frontends/shared/" },
+    { "condition": "auth", "source": "./auth/backend/" },
     {
       "condition": "(inertia == \"react\")",
       "source": "./frontends/react/",
@@ -58,11 +59,7 @@
         ]
       }]
     },
-    {
-      "condition": "auth",
-      "source": "./auth/",
-      "modifiers": [{ "condition": "(!reactAuth)", "exclude": ["Resources/**", "package.json"] }]
-    },
+    { "condition": "reactAuth", "source": "./auth/frontends/react/" },
     {
       "condition": "(inertia == \"vue\")",
       "source": "./frontends/vue/",
@@ -71,7 +68,7 @@
         "exclude": ["package.json", "Resources/app.ts", "Resources/components/sections/hero/**", "Resources/pages/home.vue"]
       }]
     },
-    { "condition": "vueAuth", "source": "./frontends/vue-auth/" },
+    { "condition": "vueAuth", "source": "./auth/frontends/vue/" },
     {
       "condition": "(inertia == \"svelte\")",
       "source": "./frontends/svelte/",
@@ -80,6 +77,6 @@
         "exclude": ["package.json", "Resources/app.ts", "Resources/components/sections/hero/**", "Resources/pages/home.svelte"]
       }]
     },
-    { "condition": "svelteAuth", "source": "./frontends/svelte-auth/" }
+    { "condition": "svelteAuth", "source": "./auth/frontends/svelte/" }
   ]
 }
