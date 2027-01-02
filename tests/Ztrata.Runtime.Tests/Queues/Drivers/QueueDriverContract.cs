@@ -128,6 +128,20 @@ public abstract class QueueDriverContract
     }
 
     [Fact]
+    public async Task Jobs_Are_Claimed_In_The_Order_They_Became_Due()
+    {
+        await Driver.EnqueueAsync(CreateJob("second"), TimeSpan.FromMilliseconds(500), Token);
+        await Driver.EnqueueAsync(CreateJob("first"), TimeSpan.Zero, Token);
+        await Task.Delay(1000, Token);
+        await Driver.EnqueueAsync(CreateJob("third"), TimeSpan.Zero, Token);
+
+        foreach (var id in new[] { "first", "second", "third" })
+        {
+            Assert.Equal(id, (await ClaimAsync()).Job.Id);
+        }
+    }
+
+    [Fact]
     public async Task Released_Job_Can_Be_Claimed_With_The_Same_Attempt()
     {
         await Driver.EnqueueAsync(CreateJob("a"), TimeSpan.Zero, Token);
@@ -171,9 +185,11 @@ public abstract class QueueDriverContract
 
     protected Task<JobClaim> ClaimAsync() => Driver.ClaimAsync(Reservation, Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
 
-    protected async Task AssertNothingToClaimAsync()
+    protected Task AssertNothingToClaimAsync() => AssertNothingToClaimAsync(Driver);
+
+    protected static async Task AssertNothingToClaimAsync(IQueueDriver driver)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Driver.ClaimAsync(Reservation, timeout.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => driver.ClaimAsync(Reservation, timeout.Token));
     }
 }

@@ -86,6 +86,44 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
     }
 
     [Fact]
+    public async Task Delayed_Job_Is_Not_Due_Until_All_Of_Its_Delay_Has_Passed()
+    {
+        var clock = new QueueClock();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(clock);
+        JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
+        await using var provider = services.BuildServiceProvider();
+        var driver = provider.GetRequiredService<IQueueDriver>();
+
+        // Neither the time it is added nor its delay is a whole number of milliseconds.
+        clock.Advance(TimeSpan.FromTicks(9_999));
+        var delay = TimeSpan.FromTicks(15_000);
+        await driver.EnqueueAsync(CreateJob("a"), delay, Token);
+        clock.Advance(delay - TimeSpan.FromTicks(1));
+        Assert.Equal(0, (await driver.GetBacklogAsync(Token)).Waiting);
+        await AssertNothingToClaimAsync(driver);
+
+        clock.Advance(TimeSpan.FromTicks(1));
+        Assert.Equal(1, (await driver.GetBacklogAsync(Token)).Waiting);
+        Assert.Equal(TimeSpan.Zero, (await driver.ClaimAsync(Reservation, Token)).Waited);
+    }
+
+    [Fact]
+    public async Task Longest_Delay_Never_Ends()
+    {
+        var clock = new QueueClock();
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(clock);
+        JobRegistration.AddJob<Fail>(services, static (_, _, _) => Task.CompletedTask);
+        await using var provider = services.BuildServiceProvider();
+        var driver = provider.GetRequiredService<IQueueDriver>();
+        clock.Advance(TimeSpan.FromDays(1));
+
+        await driver.EnqueueAsync(CreateJob("a"), TimeSpan.MaxValue, Token);
+
+        Assert.Equal(0, (await driver.GetBacklogAsync(Token)).Waiting);
+        await AssertNothingToClaimAsync(driver);
+    }
+
+    [Fact]
     public async Task Retries_Are_Counted_And_Claimed_By_When_They_Are_Due()
     {
         var clock = new QueueClock();
@@ -102,7 +140,6 @@ public sealed class InMemoryDriverTests : QueueDriverContract, IDisposable
         }
 
         // Compares the driver with a sorted list while retries come and go. Many are due at the same time.
-        // Time is in whole seconds, because the fake clock is not exact to the millisecond.
         var random = new Random(1);
         var expected = new List<(string Id, int DueAt)>();
         var now = 0;

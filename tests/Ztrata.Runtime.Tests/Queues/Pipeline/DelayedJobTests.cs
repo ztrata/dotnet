@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Ztrata.Queues;
 using Ztrata.Runtime.Tests.Jobs;
 
@@ -109,6 +110,21 @@ public sealed class DelayedJobTests : QueueServerTest
 
         Assert.Equal(["busy finished", "due"], server.Log.TakeAll());
         Assert.Equal(["The app shut down before 2 delayed jobs were due, so they were dropped."], server.Logs);
+    }
+
+    [Fact]
+    public async Task Delayed_Jobs_Dropped_On_Shutdown_Are_No_Longer_Pending()
+    {
+        var server = await StartAsync(stored: false);
+        var driver = server.App.Services.GetRequiredService<IQueueDriver>();
+        await driver.EnqueueAsync(new("a", "job", "{}", new Dictionary<string, string>()), Delay, Token);
+        Assert.True(await driver.IsPendingAsync("a", Token));
+
+        await server.App.StopAsync(Token);
+
+        Assert.False(await driver.IsPendingAsync("a", Token));
+        Clock.Advance(Delay * 2);
+        Assert.Equal(0, (await driver.GetBacklogAsync(Token)).Waiting);
     }
 
     [Fact]

@@ -7,12 +7,13 @@ namespace Ztrata.Queues;
 internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
 {
     /// <summary>Timers can't wait much longer than a month, so longer waits are split up.</summary>
-    private const long MaxWait = 24 * 60 * 60 * 1000;
+    private const long MaxWait = TimeSpan.TicksPerDay;
 
+    private readonly long _started = clock.GetTimestamp();
     private readonly Lock _lock = new();
     private readonly Queue<DueJob> _jobs = new();
 
-    /// <summary>Jobs dispatched with a delay that were never tried, ordered by when they are due according to <see cref="Milliseconds"/>.</summary>
+    /// <summary>Jobs dispatched with a delay that were never tried, ordered by when they are due according to <see cref="Now"/>.</summary>
     private readonly ScheduledJobs _delayed = new();
 
     /// <summary>Failed jobs that may not be due yet, in the same order. Unlike delayed jobs, these still run on shutdown.</summary>
@@ -24,16 +25,39 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _closed;
 
-    /// <summary>Only good for comparing, and not affected by changes to the date or time.</summary>
-    private long Milliseconds => (long)clock.GetElapsedTime(0).TotalMilliseconds;
+    /// <summary>Ticks since the driver was created. They are not affected by changes to the date or time.</summary>
+    private long Now => clock.GetElapsedTime(_started).Ticks;
 
-    /// <summary>How many jobs have not run: those that could have, including retries, and those whose delay isn't over.</summary>
-    public (int Waiting, int Delayed) CountRemaining()
+    /// <summary>
+    /// Removes the jobs whose delay isn't over. Returns how many there were, and how many others have not run although they could have,
+    /// including retries.
+    /// </summary>
+    public (int Waiting, int Dropped) DropDelayed()
     {
         lock (_lock)
         {
-            var due = _delayed.CountDue(Milliseconds);
-            return (_jobs.Count + _retries.Count + due, _delayed.Count - due);
+            var now = Now;
+            var due = new List<DueJob>();
+            var dropped = 0;
+            while (_delayed.TryDequeue(out var job, out var dueAt))
+            {
+                if (dueAt <= now)
+                {
+                    due.Add(new(job, dueAt));
+                }
+                else
+                {
+                    _pending.Remove(job.Id);
+                    dropped++;
+                }
+            }
+
+            foreach (var job in due)
+            {
+                _delayed.Enqueue(job.Job, job.DueAt);
+            }
+
+            return (_jobs.Count + _retries.Count + due.Count, dropped);
         }
     }
 
@@ -54,7 +78,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             }
             else
             {
-                _jobs.Enqueue(new(job, Milliseconds));
+                _jobs.Enqueue(new(job, Now));
             }
 
             SignalChange();
@@ -73,7 +97,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             var wait = Timeout.InfiniteTimeSpan;
             lock (_lock)
             {
-                var now = Milliseconds;
+                var now = Now;
                 var hasRetry = _retries.TryPeek(out var due);
                 if (hasRetry && due <= now && _retries.TryDequeue(out var retry, out _))
                 {
@@ -93,7 +117,9 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
 
                 if (next < long.MaxValue)
                 {
-                    wait = TimeSpan.FromMilliseconds(Math.Min(next - now, MaxWait));
+                    // Timers only count whole milliseconds, so this is rounded up to not wake up too soon.
+                    var ticks = Math.Min(next - now, MaxWait);
+                    wait = TimeSpan.FromMilliseconds(Math.Ceiling((double)ticks / TimeSpan.TicksPerMillisecond));
                 }
 
                 changed = _changed.Task;
@@ -114,7 +140,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
     {
         lock (_lock)
         {
-            var now = Milliseconds;
+            var now = Now;
             if (TryDequeueNew(now, out var job))
             {
                 return Claim(job, now);
@@ -163,7 +189,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
     {
         lock (_lock)
         {
-            var now = Milliseconds;
+            var now = Now;
 
             // Each is in the order that jobs were due, so the oldest job is at the front of one of them.
             var oldest = now;
@@ -186,7 +212,7 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
             return Task.FromResult(new QueueBacklog
             {
                 Waiting = _jobs.Count + _delayed.CountDue(now) + _retries.CountDue(now),
-                OldestWait = TimeSpan.FromMilliseconds(now - oldest),
+                OldestWait = TimeSpan.FromTicks(now - oldest),
             });
         }
     }
@@ -206,12 +232,17 @@ internal sealed class InMemoryDriver(TimeProvider clock) : IQueueDriver
         return _jobs.TryDequeue(out job);
     }
 
-    private long GetDueAt(TimeSpan delay) => Milliseconds + (long)delay.TotalMilliseconds;
+    /// <summary>A delay that is too long to add never ends.</summary>
+    private long GetDueAt(TimeSpan delay)
+    {
+        var now = Now;
+        return delay.Ticks < long.MaxValue - now ? now + delay.Ticks : long.MaxValue;
+    }
 
     private JobClaim Claim(DueJob due, long now)
     {
         // During shutdown, a retry can be claimed before it is due.
-        var waited = TimeSpan.FromMilliseconds(Math.Max(0, now - due.DueAt));
+        var waited = TimeSpan.FromTicks(Math.Max(0, now - due.DueAt));
         var claim = new JobClaim(due.Job, Guid.NewGuid().ToString("N")) { Waited = waited };
         _pending[due.Job.Id] = claim.Token;
         return claim;

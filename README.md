@@ -227,7 +227,7 @@ With a driver that stores jobs:
 - On shutdown, running jobs get to finish. Waiting jobs, delayed jobs and retries stay in the queue.
 - A stored job that the app doesn't know or can't read is logged and marked as failed. Its `FailedAsync` isn't called. If servers share a queue, deploy a new job to all of them before any of them dispatches it.
 
-`EnqueueAsync` gets the delay of each job, which is zero for most. A driver must not return the job from `ClaimAsync` until the delay has passed.
+`EnqueueAsync` gets the delay of each job, which is zero for most. A driver must not return the job from `ClaimAsync` until the delay has passed. After that, jobs that were never tried are claimed in the order they became due, not the order they were added.
 
 A driver can also report how many jobs are waiting, for [metrics and the health check](#monitoring-the-queue). To do so, implement `GetBacklogAsync`, and set `Waited` on the claims it returns.
 

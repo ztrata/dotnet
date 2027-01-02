@@ -50,7 +50,7 @@ public sealed class StoredDriver(JobStore store) : IQueueDriver
             cancellationToken.ThrowIfCancellationRequested();
             lock (store.Lock)
             {
-                if (store.Rows.Find(row => row.AvailableAt <= store.Now) is { } row)
+                if (store.Rows.Where(row => row.AvailableAt <= store.Now).MinBy(static row => row.AvailableAt) is { } row)
                 {
                     var waited = store.Now - row.AvailableAt;
                     row.Token = Guid.NewGuid().ToString();

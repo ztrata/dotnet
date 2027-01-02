@@ -59,15 +59,15 @@ internal sealed partial class QueueWorker(
 
         if (_memory is not null)
         {
-            var (waiting, delayed) = _memory.CountRemaining();
+            var (waiting, dropped) = _memory.DropDelayed();
             if (waiting > 0)
             {
                 LogLost(waiting);
             }
 
-            if (delayed > 0)
+            if (dropped > 0)
             {
-                LogDelayedLost(delayed);
+                LogDelayedLost(dropped);
             }
         }
 
