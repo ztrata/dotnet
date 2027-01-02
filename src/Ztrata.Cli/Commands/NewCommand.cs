@@ -16,6 +16,7 @@ internal sealed class NewCommand : ZCommand
         HelpName = "framework",
         Arity = ArgumentArity.ZeroOrOne,
     };
+    private readonly Option<bool> _auth = new("--auth") { Description = "Add account pages to an Inertia app" };
 
     public NewCommand(string directory) : base("new", "Create a new app")
     {
@@ -23,6 +24,7 @@ internal sealed class NewCommand : ZCommand
         _inertia.AcceptOnlyFromAmong("react", "vue", "svelte");
         Add(_name);
         Add(_inertia);
+        Add(_auth);
     }
 
     protected override async Task RunAsync(ParseResult result, CancellationToken cancellationToken)
@@ -41,18 +43,26 @@ internal sealed class NewCommand : ZCommand
 
         // Without a framework, the template picks its default.
         var hasPages = result.GetResult(_inertia) is not null;
-        string[] template = (hasPages, result.GetValue(_inertia)) switch
+        var framework = result.GetValue(_inertia);
+        var hasAuth = result.GetValue(_auth);
+        if (hasAuth && !hasPages)
+        {
+            throw new CliException("--auth requires --inertia. Use --inertia --auth, with an optional framework.");
+        }
+
+        string[] template = (hasPages, framework) switch
         {
             (false, _) => ["empty"],
             (_, null) => ["pages"],
-            (_, { } framework) => ["pages", "--inertia", framework],
+            (_, { } selected) => ["pages", "--inertia", selected],
         };
         var version = GetVersion();
 
         // A separate template folder per version keeps the app in step with this tool,
         // without changing the templates the user has installed.
         string[] hive = ["--debug:custom-hive", Path.Combine(GetHome(), ".ztrata", "templates", version)];
-        string[] create = ["new", .. template, "-n", name, "--no-update-check", .. hive];
+        string[] auth = hasAuth ? ["--auth"] : [];
+        string[] create = ["new", .. template, .. auth, "-n", name, "--no-update-check", .. hive];
 
         var created = await DotNet.RunAsync(_directory, create, cancellationToken);
         if (created.ExitCode == TemplateNotFound)

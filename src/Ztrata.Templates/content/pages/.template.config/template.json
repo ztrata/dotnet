@@ -10,12 +10,31 @@
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "project" },
   "symbols": {
+    "auth": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "Add account settings, passkeys, two-factor authentication, and a SQLite database.",
+      "defaultValue": "false"
+    },
+    "reactAuth": {
+      "type": "computed",
+      "value": "(auth && inertia == \"react\")"
+    },
+    "svelteAuth": {
+      "type": "computed",
+      "value": "(auth && inertia == \"svelte\")"
+    },
+    "vueAuth": {
+      "type": "computed",
+      "value": "(auth && inertia == \"vue\")"
+    },
     "inertia": {
       "type": "parameter",
       "datatype": "choice",
       "displayName": "Inertia framework",
       "description": "The frontend framework to write pages in.",
       "defaultValue": "react",
+      "replaces": "ZTRATA_INERTIA_FRAMEWORK",
       "choices": [
         { "choice": "react", "displayName": "React" },
         { "choice": "vue", "displayName": "Vue" },
@@ -24,10 +43,43 @@
     }
   },
   "sources": [
-    { "modifiers": [{ "exclude": ["frontends/**"] }] },
+    { "modifiers": [{ "exclude": ["frontends/**", "auth/**"] }] },
     { "source": "./frontends/shared/" },
-    { "condition": "(inertia == \"react\")", "source": "./frontends/react/" },
-    { "condition": "(inertia == \"vue\")", "source": "./frontends/vue/" },
-    { "condition": "(inertia == \"svelte\")", "source": "./frontends/svelte/" }
+    {
+      "condition": "(inertia == \"react\")",
+      "source": "./frontends/react/",
+      "modifiers": [{
+        "condition": "reactAuth",
+        "exclude": [
+          "package.json",
+          "Resources/app.tsx",
+          "Resources/components/sections/hero.tsx",
+          "Resources/pages/home.tsx"
+        ]
+      }]
+    },
+    {
+      "condition": "auth",
+      "source": "./auth/",
+      "modifiers": [{ "condition": "(!reactAuth)", "exclude": ["Resources/**", "package.json"] }]
+    },
+    {
+      "condition": "(inertia == \"vue\")",
+      "source": "./frontends/vue/",
+      "modifiers": [{
+        "condition": "vueAuth",
+        "exclude": ["package.json", "Resources/app.ts", "Resources/components/sections/hero/**", "Resources/pages/home.vue"]
+      }]
+    },
+    { "condition": "vueAuth", "source": "./frontends/vue-auth/" },
+    {
+      "condition": "(inertia == \"svelte\")",
+      "source": "./frontends/svelte/",
+      "modifiers": [{
+        "condition": "svelteAuth",
+        "exclude": ["package.json", "Resources/app.ts", "Resources/components/sections/hero/**", "Resources/pages/home.svelte"]
+      }]
+    },
+    { "condition": "svelteAuth", "source": "./frontends/svelte-auth/" }
   ]
 }

@@ -50,4 +50,15 @@ public class RootCommandTests
             Directory.Delete(folder);
         }
     }
+
+    [Fact]
+    public async Task New_Auth_Requires_Inertia()
+    {
+        using var fixture = new CliFixture();
+        var (exitCode, _, error) = await fixture.RunAsync(["new", "MyApp", "--auth"]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("--auth requires --inertia", error);
+        Assert.False(Directory.Exists(Path.Combine(fixture.Folder, "MyApp")));
+    }
 }

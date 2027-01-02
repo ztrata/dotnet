@@ -1,0 +1,9 @@
+export { default as Hero } from "./hero.svelte";
+export { default as HeroHeader } from "./hero-header.svelte";
+export { default as HeroTitle } from "./hero-title.svelte";
+export { default as HeroDescription } from "./hero-description.svelte";
+export { default as HeroBody } from "./hero-body.svelte";
+export { default as HeroActions } from "./hero-actions.svelte";
+export { default as HeroMedia } from "./hero-media.svelte";
+export { default as HeroFooter } from "./hero-footer.svelte";
+export { default as HeroBackground } from "./hero-background.svelte";

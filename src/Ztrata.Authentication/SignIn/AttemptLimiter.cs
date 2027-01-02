@@ -17,6 +17,10 @@ internal sealed class AttemptLimiter(IOptions<AuthOptions> options) : IDisposabl
     /// <param name="email">The normalized email. It counts whether or not there is such a user, as the answer would otherwise tell.</param>
     public bool TryStart(IPAddress? address, string? email) => TryStart(address) && TryStart(_attempts, GetKey(email));
 
+    /// <summary>For attempts without an email, such as with a passkey.</summary>
+    /// <inheritdoc cref="TryStart(IPAddress?, string?)" path="/param"/>
+    public bool TryStart(IPAddress? address) => address is null || TryStart(_attempts, $"address {GetNetwork(address)}");
+
     /// <summary>The same for sending an email. Each address has a limit of its own, so that nobody's inbox can be flooded.</summary>
     /// <inheritdoc cref="TryStart(IPAddress?, string?)" path="/param"/>
     public bool TryStartEmail(IPAddress? address, string? email) => TryStart(address) && TryStart(_emails, GetKey(email));
@@ -44,8 +48,6 @@ internal sealed class AttemptLimiter(IOptions<AuthOptions> options) : IDisposabl
         using var lease = limiter.AttemptAcquire(key);
         return lease.IsAcquired;
     }
-
-    private bool TryStart(IPAddress? address) => address is null || TryStart(_attempts, $"address {GetNetwork(address)}");
 
     /// <summary>With IPv6, one person usually has all of the addresses that start with the same 64 bits.</summary>
     private static string GetNetwork(IPAddress address)

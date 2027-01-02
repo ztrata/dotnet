@@ -26,8 +26,9 @@ public static class TestSignInExtensions
         var cookie = services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AuthCookie.Scheme);
 
         var now = (cookie.TimeProvider ?? TimeProvider.System).GetUtcNow();
-        var ticket = new AuthenticationTicket(
-            principal, new AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now + cookie.ExpireTimeSpan }, AuthCookie.Scheme);
+        var properties = new AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now + cookie.ExpireTimeSpan };
+        AuthCookie.SetLoginTime(properties, now);
+        var ticket = new AuthenticationTicket(principal, properties, AuthCookie.Scheme);
 
         client.DefaultRequestHeaders.Remove("Cookie");
         client.DefaultRequestHeaders.Add("Cookie", $"{cookie.Cookie.Name}={cookie.TicketDataFormat.Protect(ticket)}");

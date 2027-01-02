@@ -18,6 +18,9 @@ public sealed class AuthResult : IResult
 
     public bool Succeeded => Errors.Count == 0;
 
+    /// <summary>The password was accepted, and the pending sign-in now needs an authenticator or recovery code.</summary>
+    public bool RequiresTwoFactor { get; private init; }
+
     /// <summary>Whether there were too many attempts, so that this one wasn't even tried.</summary>
     public bool IsRateLimited { get; private init; }
 
@@ -28,8 +31,19 @@ public sealed class AuthResult : IResult
 
     internal static AuthResult Success { get; } = new(new Dictionary<string, string[]>());
 
+    internal static AuthResult TwoFactorRequired { get; } =
+        new(CreateErrors("Code", "Enter your two-factor authentication code to continue.")) { RequiresTwoFactor = true };
+
     /// <summary>Says the same for a wrong email, a wrong password and a locked account, as the difference would tell who has an account.</summary>
     internal static AuthResult WrongCredentials { get; } = Fail("Email", "The email or password is wrong, or there were too many attempts.");
+
+    /// <summary>For a user who is signed in already.</summary>
+    internal static AuthResult WrongPassword { get; } = Fail("Password", "The password is wrong, or there were too many attempts.");
+
+    /// <summary>Doesn't say why, which is in the log. An account that is locked looks the same as a passkey that was removed.</summary>
+    internal static AuthResult WrongPasskey { get; } = Fail("Passkey", "This passkey didn't work. Try again, or use another way to sign in.");
+
+    internal static AuthResult PasskeyNotAdded { get; } = Fail("Passkey", "The passkey could not be added. Try again.");
 
     internal static AuthResult RateLimited(string field) => new(CreateErrors(field, "There were too many attempts. Try again in a minute."))
     {

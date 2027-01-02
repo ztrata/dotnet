@@ -21,6 +21,12 @@ public class TestDb(DbContextOptions<TestDb> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<Passkey<User, int>> Passkeys => Set<Passkey<User, int>>();
+
+    public DbSet<TwoFactor<User, int>> TwoFactors => Set<TwoFactor<User, int>>();
+
+    public DbSet<Passkey<Member, Guid>> MemberPasskeys => Set<Passkey<Member, Guid>>();
+
     public DbSet<Member> Members => Set<Member>();
 
     public DbSet<Staff> Staff => Set<Staff>();

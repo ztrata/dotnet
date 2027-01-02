@@ -56,4 +56,18 @@ var result = await links.ConfirmEmailAsync(body.Token);
 
 Put `[RequireConfirmedEmail]` on routes that need a confirmed email. The app makes the pages that the links open, which are `/reset-password` and `/confirm-email` by default. See [how to set them up](https://github.com/ztrata/dotnet#resetting-passwords).
 
+## Passkeys
+
+`IPasskeys<User>` lets users sign in without a password, and add, name and remove their passkeys. Add a `DbSet<Passkey<User, int>>` to your `DbContext`, and a migration:
+
+```csharp
+var options = await passkeys.GetCreationOptionsAsync(user);
+var result = await passkeys.AddAsync(user, body.Credential, body.Name);
+
+var options = await passkeys.GetRequestOptionsAsync();
+var result = await passkeys.SignInAsync(body.Credential);
+```
+
+Put `[RequireRecentLogin]` on the routes that add or remove them. See [how to set them up](https://github.com/ztrata/dotnet#passkeys).
+
 See the [full documentation](https://github.com/ztrata/dotnet#authentication).
