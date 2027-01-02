@@ -8,11 +8,7 @@ import { AuthLayout } from '@/layouts/auth/auth-layout';
 import { SettingsLayout } from '@/layouts/settings/settings-layout';
 
 const appName = import.meta.env.VITE_APP_NAME || 'ZtrataApp';
-const pages = import.meta.glob<ResolvedComponent>([
-  './pages/auth/{confirm-password,forgot-password,login,register,reset-password,two-factor-challenge,verify-email}.tsx',
-  './pages/settings/{general,security}.tsx',
-  './pages/welcome.tsx',
-]);
+const pages = import.meta.glob<ResolvedComponent>('./pages/**/*.tsx');
 
 initializeTheme();
 

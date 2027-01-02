@@ -20,4 +20,10 @@ dotnet new install Ztrata.Templates@<version>
 
 For pages in another framework, add `--inertia vue` or `--inertia svelte`. Apps with pages need [Node.js](https://nodejs.org) 22.12 or later.
 
+## Pages template source layout
+
+Under `content/pages/`, `frontends/shared/` holds assets and configuration used by all page starters. `frontends/{react,vue,svelte}/` holds each framework's base starter.
+
+With `--auth`, the template also includes `auth/backend/` for the shared account routes, data model, migrations, and development mail settings. The matching folder under `auth/frontends/` supplies that framework's auth pages, components, entry point, and dependencies. Shared startup and project files live at the root of `content/pages/`.
+
 See the [full documentation](https://github.com/ztrata/dotnet#readme).
