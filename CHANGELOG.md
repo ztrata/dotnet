@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-preview.6](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.5...v0.1.0-preview.6) (2027-01-02)
+
+
+### Features
+
+* keep background jobs in the app's database ([#130](https://github.com/ztrata/dotnet/issues/130)) ([cd9ff5c](https://github.com/ztrata/dotnet/commit/cd9ff5cfaa2c717c98bf1a48f017cc0cc0dbbddb))
+
 ## [0.1.0-preview.5](https://github.com/ztrata/dotnet/compare/v0.1.0-preview.4...v0.1.0-preview.5) (2027-01-02)
 
 
