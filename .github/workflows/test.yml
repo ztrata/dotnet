@@ -1,0 +1,70 @@
+name: Test
+
+# Every test, for both pull requests and releases. Add a job here if a feature needs something special to run.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: What to test. By default, the commit that started the workflow.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  all:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build
+        run: dotnet build Ztrata.slnx -c Release "-warnaserror" "-warnnotaserror:NU1901;NU1902;NU1903;NU1904"
+      - name: Test
+        run: dotnet test --solution Ztrata.slnx -c Release --no-build
+
+  # Service containers only work on Linux. Without these databases, the tests that need them are skipped.
+  databases:
+    name: PostgreSQL and SQL Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: Ztrata-test-1
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ztrata-test-1
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Ztrata-test-1 -Q 'SELECT 1'"
+          --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Test
+        run: dotnet test --project tests/Ztrata.Queues.Database.Tests -c Release
+        env:
+          ZTRATA_TEST_POSTGRES: Host=localhost;Username=postgres;Password=Ztrata-test-1
+          ZTRATA_TEST_SQLSERVER: Server=localhost;User Id=sa;Password=Ztrata-test-1;TrustServerCertificate=true
