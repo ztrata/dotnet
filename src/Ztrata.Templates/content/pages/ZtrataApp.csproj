@@ -8,7 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Ztrata" Version="ZTRATA_VERSION" />
     <PackageReference Include="Ztrata.Inertia" Version="ZTRATA_VERSION" />
-    <!--#if (reactAuth) -->
+    <!--#if (accountAuth) -->
     <PackageReference Include="Ztrata.Authentication" Version="ZTRATA_VERSION" />
     <PackageReference Include="Ztrata.Data.Migrations" Version="ZTRATA_VERSION" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />

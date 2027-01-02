@@ -54,8 +54,7 @@ public class RootCommandTests
     [Theory]
     [InlineData(null)]
     [InlineData("vue")]
-    [InlineData("svelte")]
-    public async Task New_Auth_Requires_React_Inertia(string? framework)
+    public async Task New_Auth_Requires_React_Or_Svelte_Inertia(string? framework)
     {
         using var fixture = new CliFixture();
         string[] arguments = framework is null
@@ -65,7 +64,7 @@ public class RootCommandTests
         var (exitCode, _, error) = await fixture.RunAsync(arguments);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("--auth requires --inertia with React", error);
+        Assert.Contains("--auth requires --inertia with React or Svelte", error);
         Assert.False(Directory.Exists(Path.Combine(fixture.Folder, "MyApp")));
     }
 }

@@ -1,12 +1,11 @@
-#if (reactAuth)
+#if (accountAuth)
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ZtrataApp.Data;
 
 #endif
 var builder = WebApplication.CreateBuilder(args);
-#if (inertia == "react")
-#if (reactAuth)
+#if (accountAuth)
 builder.AddZtrata(options => options
     .UseData<AppDb>(db => db.UseSqlite(builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=app.db"))
     .MigrateAtStartup()
@@ -14,8 +13,10 @@ builder.AddZtrata(options => options
     .UseMail()
     .UseInertia(inertia =>
     {
+#if (inertia == "react")
         inertia.Vite.Entry = "Resources/app.tsx";
         inertia.Vite.ReactRefresh = true;
+#endif
         inertia.Share(async context =>
         {
             var users = context.RequestServices.GetRequiredService<UserManager<User>>();
@@ -28,18 +29,19 @@ builder.AddZtrata(options => options
         });
     }));
 #else
+#if (inertia == "react")
 builder.AddZtrata(options => options.UseInertia(inertia =>
 {
     inertia.Vite.Entry = "Resources/app.tsx";
     inertia.Vite.ReactRefresh = true;
 }));
-#endif
 #else
 builder.AddZtrata(options => options.UseInertia());
 #endif
+#endif
 
 var app = builder.Build();
-#if (reactAuth)
+#if (accountAuth)
 app.Use(async (context, next) =>
 {
     // Account pages can contain private details or a link token. Keep the referrer

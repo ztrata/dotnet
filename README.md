@@ -1369,7 +1369,7 @@ dotnet watch
 
 Open `http://localhost:5080`. In development, the app applies the included SQLite migrations on startup. Confirmation and password reset emails appear as HTML files in `.ztrata/mail/`. If you change the development URL, update `Mail:BaseUrl` in `appsettings.Development.json` so email links open the right address.
 
-The routes in `Routes/` and pages in `Resources/pages/auth/` and `Resources/pages/settings/` are yours to edit. `Ztrata.Authentication` handles passwords, cookies, account-link tokens, passkeys, and two-factor authentication. The starter currently supports React. The CLI reports a configuration error if you combine `--auth` with Vue or Svelte.
+The routes in `Routes/` and pages in `Resources/pages/auth/` and `Resources/pages/settings/` are yours to edit. `Ztrata.Authentication` handles passwords, cookies, account-link tokens, passkeys, and two-factor authentication. The starter defaults to React. Use `ztrata new MyApp --inertia svelte --auth` for Svelte.
 
 For deployment, configure `Mail:BaseUrl`, `Mail:From`, and [SMTP](#mail), then [apply the migrations](#deploying) before starting the app.
 

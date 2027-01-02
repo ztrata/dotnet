@@ -16,7 +16,7 @@ internal sealed class NewCommand : ZCommand
         HelpName = "framework",
         Arity = ArgumentArity.ZeroOrOne,
     };
-    private readonly Option<bool> _auth = new("--auth") { Description = "Add account pages to a React Inertia app" };
+    private readonly Option<bool> _auth = new("--auth") { Description = "Add account pages to a React or Svelte Inertia app" };
 
     public NewCommand(string directory) : base("new", "Create a new app")
     {
@@ -45,9 +45,9 @@ internal sealed class NewCommand : ZCommand
         var hasPages = result.GetResult(_inertia) is not null;
         var framework = result.GetValue(_inertia);
         var hasAuth = result.GetValue(_auth);
-        if (hasAuth && (!hasPages || framework is "vue" or "svelte"))
+        if (hasAuth && (!hasPages || framework is "vue"))
         {
-            throw new CliException("--auth requires --inertia with React. Use --inertia --auth or --inertia react --auth.");
+            throw new CliException("--auth requires --inertia with React or Svelte. Use --inertia --auth or --inertia svelte --auth.");
         }
 
         string[] template = (hasPages, framework) switch
