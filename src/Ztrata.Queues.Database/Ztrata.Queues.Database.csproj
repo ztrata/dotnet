@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Ztrata.Queues</RootNamespace>
+    <Description>Keeps Ztrata's background jobs in the app's own database, so they survive a crash and can be shared between servers.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <ProjectReference Include="..\Ztrata.Data\Ztrata.Data.csproj" />
+  </ItemGroup>
+</Project>

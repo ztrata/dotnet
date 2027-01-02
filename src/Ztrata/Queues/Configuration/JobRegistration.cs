@@ -63,6 +63,7 @@ public static class JobRegistration
         services.TryAddSingleton<QueueMonitor>();
         services.TryAddSingleton<JobQueue>();
         services.TryAddSingleton<IQueue>(static provider => provider.GetRequiredService<JobQueue>());
+        services.TryAddSingleton<IJobDispatcher>(static provider => provider.GetRequiredService<JobQueue>());
         services.TryAddSingleton<ITrackedQueue>(static provider => provider.GetRequiredService<JobQueue>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, QueueWorker>());
     }

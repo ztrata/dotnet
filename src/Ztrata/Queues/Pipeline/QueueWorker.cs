@@ -37,6 +37,12 @@ internal sealed partial class QueueWorker(
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (!options.Value.RunJobs && _memory is not null)
+        {
+            throw new InvalidOperationException(
+                "The queue's RunJobs is off, but its jobs are in memory, so nothing would run them. Use a driver that stores jobs, or turn it on.");
+        }
+
         await base.StartAsync(cancellationToken);
         monitor.SetWorker(ExecuteTask);
     }
@@ -85,6 +91,12 @@ internal sealed partial class QueueWorker(
     {
         // Jobs in memory can't be run by another server.
         var checking = _memory is null ? CheckTrackedJobsAsync() : Task.CompletedTask;
+
+        if (!options.Value.RunJobs)
+        {
+            await checking;
+            return;
+        }
 
         var errors = 0;
         while (!_stopping.IsCancellationRequested)
